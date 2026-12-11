@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+import '../services/pdf_generator_service.dart';
+
+class QuotationPreviewTable extends StatelessWidget {
+  const QuotationPreviewTable({
+    super.key,
+    required this.carModel,
+    required this.color,
+    required this.exShowroom,
+    required this.insurance,
+    required this.rto,
+    required this.mTax,
+    required this.accessories,
+    required this.sot,
+    required this.extendedWarranty,
+    required this.tcsPercentage,
+    required this.tcsAmount,
+    required this.onRoadPrice,
+    required this.discount,
+    required this.finalPrice,
+    this.repaintBoundaryKey,
+  });
+
+  final String carModel;
+  final String color;
+  final double exShowroom;
+  final double insurance;
+  final double rto;
+  final double mTax;
+  final double accessories;
+  final double sot;
+  final double extendedWarranty;
+  final double tcsPercentage;
+  final double tcsAmount;
+  final double onRoadPrice;
+  final double discount;
+  final double finalPrice;
+  final GlobalKey? repaintBoundaryKey;
+
+  static const Color _yellowHeader = Color(0xFFFFFF00);
+  static const Color _amberRow = Color(0xFFFFA500);
+  static const Color _yellowGreenRow = Color(0xFF9ACD32);
+
+  @override
+  Widget build(BuildContext context) {
+    final tableWidget = Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(8),
+      child: Table(
+        border: TableBorder.all(color: Colors.black, width: 1.2),
+        columnWidths: const {
+          0: FlexColumnWidth(3),
+          1: FlexColumnWidth(2),
+        },
+        children: [
+          _buildFullHeaderRow(
+            text: carModel.trim().isEmpty
+                ? 'CAR MODEL'
+                : carModel.trim().toUpperCase(),
+            backgroundColor: _yellowHeader,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+          _buildFullHeaderRow(
+            text: color.trim().isEmpty
+                ? 'Color: Standard'
+                : 'Color: ${color.trim()}',
+            backgroundColor: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+          _buildItemRow('Ex-Showroom Price', exShowroom),
+          _buildItemRow('Insurance', insurance),
+          _buildItemRow('RTO Registration', rto),
+          _buildItemRow('M-Tax', mTax),
+          _buildItemRow('Accessories', accessories),
+          _buildItemRow('SOT', sot),
+          _buildItemRow('Extended Warranty', extendedWarranty),
+          _buildItemRow(
+            'TCS (${tcsPercentage.toStringAsFixed(tcsPercentage % 1 == 0 ? 0 : 2)}%)',
+            tcsAmount,
+          ),
+          _buildHighlightRow(
+            label: 'On-Road Price',
+            amount: onRoadPrice,
+            backgroundColor: _amberRow,
+          ),
+          _buildHighlightRow(
+            label: 'Discount',
+            amount: discount,
+            backgroundColor: Colors.white,
+            prefix: discount > 0 ? '- ' : '',
+          ),
+          _buildHighlightRow(
+            label: 'Final Price',
+            amount: finalPrice,
+            backgroundColor: _yellowGreenRow,
+            fontSize: 15,
+          ),
+        ],
+      ),
+    );
+
+    if (repaintBoundaryKey != null) {
+      return RepaintBoundary(
+        key: repaintBoundaryKey,
+        child: tableWidget,
+      );
+    }
+
+    return tableWidget;
+  }
+
+  TableRow _buildFullHeaderRow({
+    required String text,
+    required Color backgroundColor,
+    required double fontSize,
+    required FontWeight fontWeight,
+  }) {
+    return TableRow(
+      decoration: BoxDecoration(color: backgroundColor),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+            ),
+          ),
+        ),
+        const SizedBox.shrink(),
+      ],
+    );
+  }
+
+  TableRow _buildItemRow(String label, double amount) {
+    return TableRow(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.black87,
+              fontSize: 13,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Text(
+            PdfGeneratorService.formatCurrency(amount),
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  TableRow _buildHighlightRow({
+    required String label,
+    required double amount,
+    required Color backgroundColor,
+    double fontSize = 13.5,
+    String prefix = '',
+  }) {
+    return TableRow(
+      decoration: BoxDecoration(color: backgroundColor),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: fontSize,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(
+            '$prefix${PdfGeneratorService.formatCurrency(amount)}',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: fontSize,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

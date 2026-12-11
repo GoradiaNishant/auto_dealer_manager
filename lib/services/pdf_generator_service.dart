@@ -1,0 +1,242 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import '../models/car_quotation.dart';
+
+class PdfGeneratorService {
+  static final NumberFormat _currencyFormatter = NumberFormat.currency(
+    locale: 'en_IN',
+    symbol: 'Rs. ',
+    decimalDigits: 0,
+  );
+
+  static String formatCurrency(double amount) {
+    return _currencyFormatter.format(amount.round());
+  }
+
+  Future<Uint8List> generateQuotationPdfBytes(CarQuotation quotation) async {
+    final pdf = pw.Document();
+    final formattedDate =
+        DateFormat('dd MMM yyyy, hh:mm a').format(quotation.createdAt);
+
+    final yellowHeader = PdfColor.fromHex('#FFFF00');
+    final amberRow = PdfColor.fromHex('#FFA500');
+    final yellowGreenRow = PdfColor.fromHex('#9ACD32');
+    final borderColor = PdfColors.black;
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Text(
+                'VEHICLE PRICE QUOTATION',
+                style: pw.TextStyle(
+                  fontSize: 18,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+                textAlign: pw.TextAlign.center,
+              ),
+              pw.SizedBox(height: 6),
+              pw.Text(
+                'Date: $formattedDate',
+                style: const pw.TextStyle(
+                  fontSize: 10,
+                  color: PdfColors.grey700,
+                ),
+                textAlign: pw.TextAlign.center,
+              ),
+              pw.SizedBox(height: 20),
+              pw.Table(
+                border: pw.TableBorder.all(color: borderColor, width: 1.2),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(3),
+                  1: const pw.FlexColumnWidth(2),
+                },
+                children: [
+                  _buildFullSpanHeaderRow(
+                    text: quotation.carModel.isEmpty
+                        ? 'CAR MODEL'
+                        : quotation.carModel.toUpperCase(),
+                    backgroundColor: yellowHeader,
+                    fontSize: 14,
+                    isBold: true,
+                  ),
+                  _buildFullSpanHeaderRow(
+                    text: quotation.color.isEmpty
+                        ? 'Color: Standard'
+                        : 'Color: ${quotation.color}',
+                    backgroundColor: PdfColors.white,
+                    fontSize: 12,
+                    isBold: true,
+                  ),
+                  _buildLineItemRow(
+                    'Ex-Showroom Price',
+                    formatCurrency(quotation.exShowroom),
+                  ),
+                  _buildLineItemRow(
+                    'Insurance',
+                    formatCurrency(quotation.insurance),
+                  ),
+                  _buildLineItemRow(
+                    'RTO Registration',
+                    formatCurrency(quotation.rto),
+                  ),
+                  _buildLineItemRow(
+                    'M-Tax / Municipal Tax',
+                    formatCurrency(quotation.mTax),
+                  ),
+                  _buildLineItemRow(
+                    'Accessories',
+                    formatCurrency(quotation.accessories),
+                  ),
+                  _buildLineItemRow(
+                    'SOT',
+                    formatCurrency(quotation.sot),
+                  ),
+                  _buildLineItemRow(
+                    'Extended Warranty',
+                    formatCurrency(quotation.extendedWarranty),
+                  ),
+                  _buildLineItemRow(
+                    'TCS (${quotation.tcsPercentage.toStringAsFixed(quotation.tcsPercentage % 1 == 0 ? 0 : 2)}%)',
+                    formatCurrency(quotation.tcsAmount),
+                  ),
+                  _buildHighlightRow(
+                    'On-Road Price',
+                    formatCurrency(quotation.onRoadPrice),
+                    backgroundColor: amberRow,
+                  ),
+                  _buildHighlightRow(
+                    'Discount',
+                    quotation.discount > 0
+                        ? '- ${formatCurrency(quotation.discount)}'
+                        : formatCurrency(0),
+                    backgroundColor: PdfColors.white,
+                  ),
+                  _buildHighlightRow(
+                    'Final Price',
+                    formatCurrency(quotation.finalPrice),
+                    backgroundColor: yellowGreenRow,
+                    fontSize: 13,
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 18),
+              pw.Text(
+                '* Prices are subject to change as per manufacturer and RTO norms at the time of delivery.',
+                style: const pw.TextStyle(
+                  fontSize: 9,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    return Uint8List.fromList(await pdf.save());
+  }
+
+  Future<File> generateQuotationPdf(CarQuotation quotation) async {
+    final bytes = await generateQuotationPdfBytes(quotation);
+    final dir = await getTemporaryDirectory();
+    final safeModel = quotation.carModel
+        .replaceAll(RegExp(r'[^a-zA-Z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final fileName =
+        'quotation_${safeModel.isEmpty ? 'vehicle' : safeModel}_${DateTime.now().millisecondsSinceEpoch}.pdf';
+    final file = File(p.join(dir.path, fileName));
+    await file.writeAsBytes(bytes);
+    return file;
+  }
+
+  pw.TableRow _buildFullSpanHeaderRow({
+    required String text,
+    required PdfColor backgroundColor,
+    required double fontSize,
+    required bool isBold,
+  }) {
+    return pw.TableRow(
+      decoration: pw.BoxDecoration(color: backgroundColor),
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: pw.Text(
+            text,
+            style: pw.TextStyle(
+              fontSize: fontSize,
+              fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+        ),
+        pw.Container(
+          color: backgroundColor,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: pw.Text(''),
+        ),
+      ],
+    );
+  }
+
+  pw.TableRow _buildLineItemRow(String label, String value) {
+    return pw.TableRow(
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: pw.Text(label, style: const pw.TextStyle(fontSize: 11)),
+        ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: pw.Text(
+            value,
+            textAlign: pw.TextAlign.right,
+            style: const pw.TextStyle(fontSize: 11),
+          ),
+        ),
+      ],
+    );
+  }
+
+  pw.TableRow _buildHighlightRow(
+    String label,
+    String value, {
+    required PdfColor backgroundColor,
+    double fontSize = 11.5,
+  }) {
+    return pw.TableRow(
+      decoration: pw.BoxDecoration(color: backgroundColor),
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: pw.Text(
+            label,
+            style: pw.TextStyle(
+              fontSize: fontSize,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+        ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: pw.Text(
+            value,
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              fontSize: fontSize,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
