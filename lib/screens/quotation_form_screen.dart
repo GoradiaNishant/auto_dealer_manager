@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import '../bloc/price_list/price_list_bloc.dart';
 import '../bloc/quotation_form/quotation_form_bloc.dart';
 import '../bloc/quotation_form/quotation_form_event.dart';
 import '../bloc/quotation_form/quotation_form_state.dart';
 import '../bloc/quotation_history/quotation_history_bloc.dart';
 import '../bloc/quotation_history/quotation_history_event.dart';
 import '../models/car_quotation.dart';
+import '../models/price_list_item.dart';
 import '../services/pdf_generator_service.dart';
+import '../services/price_matcher_service.dart';
 import '../services/share_service.dart';
 import '../widgets/quotation_preview_table.dart';
 import 'quotation_history_screen.dart';
 
 class QuotationFormScreen extends StatefulWidget {
-  const QuotationFormScreen({
-    super.key,
-    this._shareService,
-  });
+  const QuotationFormScreen({super.key, this._shareService});
 
   final ShareService? _shareService;
 
@@ -27,6 +26,7 @@ class QuotationFormScreen extends StatefulWidget {
 
 class _QuotationFormScreenState extends State<QuotationFormScreen> {
   final _previewBoundaryKey = GlobalKey();
+  final PriceMatcherService _priceMatcher = const PriceMatcherService();
   late final ShareService _shareService;
 
   late final TextEditingController _carModelCtrl;
@@ -38,6 +38,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   late final TextEditingController _accessoriesCtrl;
   late final TextEditingController _sotCtrl;
   late final TextEditingController _extWarrantyCtrl;
+  late final TextEditingController _fastagCtrl;
   late final TextEditingController _tcsPercentCtrl;
   late final TextEditingController _discountCtrl;
 
@@ -50,8 +51,14 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   late final FocusNode _accessoriesFocus;
   late final FocusNode _sotFocus;
   late final FocusNode _extWarrantyFocus;
+  late final FocusNode _fastagFocus;
   late final FocusNode _tcsPercentFocus;
   late final FocusNode _discountFocus;
+
+  final List<TextEditingController> _extraLabelCtrls = [];
+  final List<TextEditingController> _extraAmountCtrls = [];
+  final List<FocusNode> _extraLabelFocusNodes = [];
+  final List<FocusNode> _extraAmountFocusNodes = [];
 
   int _lastSyncedVersion = -1;
 
@@ -68,6 +75,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _accessoriesCtrl = TextEditingController();
     _sotCtrl = TextEditingController();
     _extWarrantyCtrl = TextEditingController();
+    _fastagCtrl = TextEditingController();
     _tcsPercentCtrl = TextEditingController();
     _discountCtrl = TextEditingController();
 
@@ -80,6 +88,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _accessoriesFocus = FocusNode();
     _sotFocus = FocusNode();
     _extWarrantyFocus = FocusNode();
+    _fastagFocus = FocusNode();
     _tcsPercentFocus = FocusNode();
     _discountFocus = FocusNode();
 
@@ -98,6 +107,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _accessoriesCtrl.dispose();
     _sotCtrl.dispose();
     _extWarrantyCtrl.dispose();
+    _fastagCtrl.dispose();
     _tcsPercentCtrl.dispose();
     _discountCtrl.dispose();
 
@@ -110,8 +120,22 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _accessoriesFocus.dispose();
     _sotFocus.dispose();
     _extWarrantyFocus.dispose();
+    _fastagFocus.dispose();
     _tcsPercentFocus.dispose();
     _discountFocus.dispose();
+
+    for (final c in _extraLabelCtrls) {
+      c.dispose();
+    }
+    for (final c in _extraAmountCtrls) {
+      c.dispose();
+    }
+    for (final f in _extraLabelFocusNodes) {
+      f.dispose();
+    }
+    for (final f in _extraAmountFocusNodes) {
+      f.dispose();
+    }
     super.dispose();
   }
 
@@ -126,14 +150,48 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _accessoriesCtrl.text = _formatInputNumber(state.accessories);
     _sotCtrl.text = _formatInputNumber(state.sot);
     _extWarrantyCtrl.text = _formatInputNumber(state.extendedWarranty);
+    _fastagCtrl.text = _formatInputNumber(state.fastag);
     _tcsPercentCtrl.text = _formatInputNumber(state.tcsPercentage);
     _discountCtrl.text = _formatInputNumber(state.discount);
+    _syncExtraRowControllers(state.extraRows);
+  }
+
+  void _syncExtraRowControllers(List<QuotationExtraRow> rows) {
+    while (_extraLabelCtrls.length > rows.length) {
+      _extraLabelCtrls.removeLast().dispose();
+      _extraAmountCtrls.removeLast().dispose();
+      _extraLabelFocusNodes.removeLast().dispose();
+      _extraAmountFocusNodes.removeLast().dispose();
+    }
+    while (_extraLabelCtrls.length < rows.length) {
+      _extraLabelCtrls.add(TextEditingController());
+      _extraAmountCtrls.add(TextEditingController());
+      _extraLabelFocusNodes.add(FocusNode());
+      _extraAmountFocusNodes.add(FocusNode());
+    }
+    for (var i = 0; i < rows.length; i++) {
+      _extraLabelCtrls[i].text = rows[i].label;
+      _extraAmountCtrls[i].text = _formatInputNumber(rows[i].amount);
+    }
   }
 
   String _formatInputNumber(double value) {
     if (value == 0) return '';
     if (value % 1 == 0) return value.toInt().toString();
     return value.toString();
+  }
+
+  Future<void> _showAddRowDialog(
+    BuildContext context,
+    QuotationFormBloc bloc,
+  ) async {
+    final result = await showDialog<QuotationExtraRowAdded>(
+      context: context,
+      builder: (_) => const _AddExtraRowDialog(),
+    );
+    if (result != null) {
+      bloc.add(result);
+    }
   }
 
   Future<void> _openHistory() async {
@@ -143,9 +201,9 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
           value: context.read<QuotationHistoryBloc>(),
           child: QuotationHistoryScreen(
             onSelectQuotation: (quotation) {
-              context
-                  .read<QuotationFormBloc>()
-                  .add(QuotationLoadExistingRequested(quotation));
+              context.read<QuotationFormBloc>().add(
+                QuotationLoadExistingRequested(quotation),
+              );
             },
             shareService: _shareService,
           ),
@@ -168,19 +226,17 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               children: [
                 Text(
                   'Quotation Saved!',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                  style: Theme.of(
+                    sheetContext,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${quotation.carModel} (${quotation.color}) • '
                   'Final: ${PdfGeneratorService.formatCurrency(quotation.finalPrice)}',
                   style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(sheetContext)
-                            .colorScheme
-                            .onSurfaceVariant,
-                      ),
+                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 ListTile(
@@ -189,7 +245,9 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                     child: Icon(Icons.picture_as_pdf, color: Color(0xFFC5221F)),
                   ),
                   title: const Text('Share as PDF'),
-                  subtitle: const Text('Send formatted quotation PDF via WhatsApp or apps'),
+                  subtitle: const Text(
+                    'Send formatted quotation PDF via WhatsApp or apps',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -208,7 +266,9 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                     child: Icon(Icons.image, color: Color(0xFF137333)),
                   ),
                   title: const Text('Share as PNG Image'),
-                  subtitle: const Text('Send high-resolution quotation table image'),
+                  subtitle: const Text(
+                    'Send high-resolution quotation table image',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -262,12 +322,17 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             ),
           );
           context.read<QuotationFormBloc>().add(const QuotationStatusCleared());
+        } else if (state.formatMessage != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(state.formatMessage!)));
+          context.read<QuotationFormBloc>().add(const QuotationStatusCleared());
         } else if (state.status == QuotationFormStatus.saved &&
             state.savedQuotation != null) {
           final saved = state.savedQuotation!;
-          context
-              .read<QuotationHistoryBloc>()
-              .add(const LoadQuotationHistoryEvent());
+          context.read<QuotationHistoryBloc>().add(
+            const LoadQuotationHistoryEvent(),
+          );
           context.read<QuotationFormBloc>().add(const QuotationStatusCleared());
           _showShareBottomSheet(saved);
         }
@@ -275,6 +340,14 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       builder: (context, state) {
         final bloc = context.read<QuotationFormBloc>();
         final theme = Theme.of(context);
+        final priceState = context.watch<PriceListBloc>().state;
+        final matchingVariants = _priceMatcher.variantsForCarModelQuery(
+          state.carModel,
+          priceState.items,
+        );
+        if (_extraLabelCtrls.length != state.extraRows.length) {
+          _syncExtraRowControllers(state.extraRows);
+        }
 
         return Scaffold(
           appBar: AppBar(
@@ -312,12 +385,52 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                         textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
                           labelText: 'Car Model *',
-                          hintText: 'e.g., EXTER HX6 Dual Cng',
+                          hintText: 'e.g., Creta, Aura, Venue, Alcazar',
                           border: OutlineInputBorder(),
                         ),
                         onChanged: (v) => bloc.add(QuotationCarModelChanged(v)),
                         onSubmitted: (_) => _colorFocus.requestFocus(),
                       ),
+                      if (matchingVariants.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<PriceListItem>(
+                          key: ValueKey(
+                            'variant_${state.prefillVersion}_${state.selectedPriceItem?.model}_${state.selectedPriceItem?.variant}_${matchingVariants.length}',
+                          ),
+                          initialValue:
+                              matchingVariants.contains(state.selectedPriceItem)
+                              ? state.selectedPriceItem
+                              : null,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText:
+                                'Price List Variants (${matchingVariants.length})',
+                            hintText: 'Select variant to load prices',
+                            prefixIcon: const Icon(Icons.price_check_outlined),
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          items: matchingVariants.map((item) {
+                            final fuelSuffix = item.fuelType.isNotEmpty
+                                ? ' • ${item.fuelType}'
+                                : '';
+                            return DropdownMenuItem<PriceListItem>(
+                              value: item,
+                              child: Text(
+                                '${item.model} - ${item.variant}$fuelSuffix (${PdfGeneratorService.formatCurrency(item.exShowroom)})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (item) {
+                            if (item != null) {
+                              bloc.add(
+                                QuotationApplyPriceListItemRequested(item),
+                              );
+                            }
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       TextField(
                         controller: _colorCtrl,
@@ -367,7 +480,8 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                               focusNode: _rtoFocus,
                               nextFocusNode: _mTaxFocus,
                               label: 'RTO',
-                              onChanged: (v) => bloc.add(QuotationRtoChanged(v)),
+                              onChanged: (v) =>
+                                  bloc.add(QuotationRtoChanged(v)),
                             ),
                           ),
                         ],
@@ -407,7 +521,8 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                               focusNode: _sotFocus,
                               nextFocusNode: _extWarrantyFocus,
                               label: 'SOT',
-                              onChanged: (v) => bloc.add(QuotationSotChanged(v)),
+                              onChanged: (v) =>
+                                  bloc.add(QuotationSotChanged(v)),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -415,11 +530,10 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                             child: _AmountField(
                               controller: _extWarrantyCtrl,
                               focusNode: _extWarrantyFocus,
-                              nextFocusNode: _tcsPercentFocus,
+                              nextFocusNode: _fastagFocus,
                               label: 'Extended Warranty',
-                              onChanged: (v) => bloc.add(
-                                QuotationExtendedWarrantyChanged(v),
-                              ),
+                              onChanged: (v) =>
+                                  bloc.add(QuotationExtendedWarrantyChanged(v)),
                             ),
                           ),
                         ],
@@ -429,9 +543,22 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                         children: [
                           Expanded(
                             child: _AmountField(
+                              controller: _fastagCtrl,
+                              focusNode: _fastagFocus,
+                              nextFocusNode: _tcsPercentFocus,
+                              label: 'Fastag',
+                              onChanged: (v) =>
+                                  bloc.add(QuotationFastagChanged(v)),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _AmountField(
                               controller: _tcsPercentCtrl,
                               focusNode: _tcsPercentFocus,
-                              nextFocusNode: _discountFocus,
+                              nextFocusNode: _extraLabelFocusNodes.isNotEmpty
+                                  ? _extraLabelFocusNodes.first
+                                  : _discountFocus,
                               label: 'TCS (%)',
                               prefixText: '',
                               suffixText: '%',
@@ -443,18 +570,126 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                                   bloc.add(QuotationTcsPercentageChanged(v)),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      const Divider(height: 1),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.table_rows_outlined,
+                            size: 18,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 6),
                           Expanded(
-                            child: _AmountField(
-                              controller: _discountCtrl,
-                              focusNode: _discountFocus,
-                              textInputAction: TextInputAction.done,
-                              label: 'Discount',
-                              onChanged: (v) =>
-                                  bloc.add(QuotationDiscountChanged(v)),
+                            child: Text(
+                              'Custom Table Rows',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => _showAddRowDialog(context, bloc),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('Add Row'),
+                          ),
+                          const SizedBox(width: 6),
+                          FilledButton.tonalIcon(
+                            onPressed: () => bloc.add(
+                              const QuotationSaveTableFormatRequested(),
+                            ),
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: Icon(
+                              state.isFormatModified
+                                  ? Icons.save_outlined
+                                  : Icons.check_circle_outline,
+                              size: 16,
+                            ),
+                            label: Text(
+                              state.isFormatModified
+                                  ? 'Save Format'
+                                  : 'Format Saved',
                             ),
                           ),
                         ],
+                      ),
+                      if (state.extraRows.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        for (var i = 0; i < state.extraRows.length; i++) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: TextField(
+                                  controller: _extraLabelCtrls[i],
+                                  focusNode: _extraLabelFocusNodes[i],
+                                  textInputAction: TextInputAction.next,
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Row Label',
+                                    border: OutlineInputBorder(),
+                                    isDense: true,
+                                  ),
+                                  onChanged: (label) => bloc.add(
+                                    QuotationExtraRowUpdated(
+                                      index: i,
+                                      label: label,
+                                      amountRaw: _extraAmountCtrls[i].text,
+                                    ),
+                                  ),
+                                  onSubmitted: (_) =>
+                                      _extraAmountFocusNodes[i].requestFocus(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: _AmountField(
+                                  controller: _extraAmountCtrls[i],
+                                  focusNode: _extraAmountFocusNodes[i],
+                                  nextFocusNode:
+                                      i + 1 < _extraLabelFocusNodes.length
+                                      ? _extraLabelFocusNodes[i + 1]
+                                      : _discountFocus,
+                                  label: 'Amount',
+                                  onChanged: (amt) => bloc.add(
+                                    QuotationExtraRowUpdated(
+                                      index: i,
+                                      label: _extraLabelCtrls[i].text,
+                                      amountRaw: amt,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove Row',
+                                onPressed: () =>
+                                    bloc.add(QuotationExtraRowRemoved(i)),
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
+                      const SizedBox(height: 12),
+                      _AmountField(
+                        controller: _discountCtrl,
+                        focusNode: _discountFocus,
+                        textInputAction: TextInputAction.done,
+                        label: 'Discount',
+                        onChanged: (v) => bloc.add(QuotationDiscountChanged(v)),
                       ),
                     ],
                   ),
@@ -485,8 +720,10 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       accessories: state.accessories,
                       sot: state.sot,
                       extendedWarranty: state.extendedWarranty,
+                      fastag: state.fastag,
                       tcsPercentage: state.tcsPercentage,
                       tcsAmount: state.tcsAmount,
+                      extraRows: state.extraRows,
                       onRoadPrice: state.onRoadPrice,
                       discount: state.discount,
                       finalPrice: state.finalPrice,
@@ -653,6 +890,102 @@ class _AmountField extends StatelessWidget {
           focusNode.unfocus();
         }
       },
+    );
+  }
+}
+
+class _AddExtraRowDialog extends StatefulWidget {
+  const _AddExtraRowDialog();
+
+  @override
+  State<_AddExtraRowDialog> createState() => _AddExtraRowDialogState();
+}
+
+class _AddExtraRowDialogState extends State<_AddExtraRowDialog> {
+  final _labelCtrl = TextEditingController();
+  final _amountCtrl = TextEditingController();
+  bool _saveToFormat = true;
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final label = _labelCtrl.text.trim();
+    if (label.isEmpty) return;
+    final parsedAmount =
+        double.tryParse(_amountCtrl.text.replaceAll(',', '').trim()) ?? 0;
+    Navigator.of(context).pop(
+      QuotationExtraRowAdded(
+        label: label,
+        amount: parsedAmount,
+        saveToFormat: _saveToFormat,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Quotation Row'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _labelCtrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: 'Row Label *',
+              hintText: 'e.g., Handling Charges / HSRP',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _amountCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: 'Amount',
+              prefixText: 'Rs. ',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _saveToFormat,
+            title: const Text(
+              'Maintain this row in saved table format',
+              style: TextStyle(fontSize: 13),
+            ),
+            onChanged: (v) {
+              setState(() {
+                _saveToFormat = v ?? true;
+              });
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Add Row')),
+      ],
     );
   }
 }

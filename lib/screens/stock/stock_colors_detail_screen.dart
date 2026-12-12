@@ -16,7 +16,13 @@ class StockColorsDetailScreen extends StatefulWidget {
 
   final String modelName;
   final VariantGroup initialVariantGroup;
-  final void Function(String carModel, String color) onCreateQuotation;
+  final void Function(
+    String carModel,
+    String color, {
+    String? stockModel,
+    String? stockVariant,
+    String? newTrim,
+  }) onCreateQuotation;
 
   @override
   State<StockColorsDetailScreen> createState() =>
@@ -148,6 +154,11 @@ class _StockColorsDetailScreenState extends State<StockColorsDetailScreen> {
                               '${widget.modelName} ${variantGroup.variantName}'
                                   .trim(),
                               colorGroup.colorName,
+                              stockModel: widget.modelName,
+                              stockVariant: variantGroup.variantName,
+                              newTrim: colorGroup.units.isNotEmpty
+                                  ? colorGroup.units.first.newTrim
+                                  : '',
                             ),
                           ),
                         ),
@@ -165,6 +176,9 @@ class _StockColorsDetailScreenState extends State<StockColorsDetailScreen> {
                                     widget.onCreateQuotation(
                                   '${unit.model} ${unit.variant}'.trim(),
                                   unit.color,
+                                  stockModel: unit.model,
+                                  stockVariant: unit.variant,
+                                  newTrim: unit.newTrim,
                                 ),
                               );
                             },

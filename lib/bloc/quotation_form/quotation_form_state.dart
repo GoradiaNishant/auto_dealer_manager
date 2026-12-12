@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../models/car_quotation.dart';
+import '../../models/price_list_item.dart';
 
 enum QuotationFormStatus {
   editing,
@@ -20,11 +21,16 @@ class QuotationFormState extends Equatable {
     this.accessories = 0,
     this.sot = 0,
     this.extendedWarranty = 0,
+    this.fastag = 0,
     this.tcsPercentage = 0,
     this.discount = 0,
+    this.extraRows = const [],
+    this.savedFormatRows = const [],
+    this.selectedPriceItem,
     this.status = QuotationFormStatus.editing,
     this.savedQuotation,
     this.errorMessage,
+    this.formatMessage,
     this.prefillVersion = 0,
   });
 
@@ -38,14 +44,22 @@ class QuotationFormState extends Equatable {
   final double accessories;
   final double sot;
   final double extendedWarranty;
+  final double fastag;
   final double tcsPercentage;
   final double discount;
+  final List<QuotationExtraRow> extraRows;
+  final List<QuotationExtraRow> savedFormatRows;
+  final PriceListItem? selectedPriceItem;
   final QuotationFormStatus status;
   final CarQuotation? savedQuotation;
   final String? errorMessage;
+  final String? formatMessage;
   final int prefillVersion;
 
   double get tcsAmount => exShowroom * (tcsPercentage / 100);
+
+  double get extraRowsTotal =>
+      extraRows.fold(0.0, (sum, row) => sum + row.amount);
 
   double get onRoadPrice =>
       exShowroom +
@@ -55,12 +69,30 @@ class QuotationFormState extends Equatable {
       accessories +
       sot +
       extendedWarranty +
-      tcsAmount;
+      fastag +
+      tcsAmount +
+      extraRowsTotal;
 
   double get finalPrice =>
       (onRoadPrice - discount).clamp(0.0, double.infinity).toDouble();
 
+  bool get isFormatModified {
+    final cleaned = extraRows
+        .where((r) => r.label.trim().isNotEmpty)
+        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .toList();
+    if (cleaned.length != savedFormatRows.length) return true;
+    for (var i = 0; i < cleaned.length; i++) {
+      if (cleaned[i] != savedFormatRows[i]) return true;
+    }
+    return false;
+  }
+
   CarQuotation toQuotation({DateTime? createdAt}) {
+    final cleanedRows = extraRows
+        .where((r) => r.label.trim().isNotEmpty)
+        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .toList();
     return CarQuotation(
       id: editingId,
       carModel: carModel.trim(),
@@ -72,8 +104,10 @@ class QuotationFormState extends Equatable {
       accessories: accessories,
       sot: sot,
       extendedWarranty: extendedWarranty,
+      fastag: fastag,
       tcsPercentage: tcsPercentage,
       discount: discount,
+      extraRows: cleanedRows,
       createdAt: createdAt ?? DateTime.now(),
     );
   }
@@ -90,13 +124,20 @@ class QuotationFormState extends Equatable {
     double? accessories,
     double? sot,
     double? extendedWarranty,
+    double? fastag,
     double? tcsPercentage,
     double? discount,
+    List<QuotationExtraRow>? extraRows,
+    List<QuotationExtraRow>? savedFormatRows,
+    PriceListItem? selectedPriceItem,
+    bool clearSelectedPriceItem = false,
     QuotationFormStatus? status,
     CarQuotation? savedQuotation,
     bool clearSavedQuotation = false,
     String? errorMessage,
     bool clearErrorMessage = false,
+    String? formatMessage,
+    bool clearFormatMessage = false,
     int? prefillVersion,
   }) {
     return QuotationFormState(
@@ -110,14 +151,22 @@ class QuotationFormState extends Equatable {
       accessories: accessories ?? this.accessories,
       sot: sot ?? this.sot,
       extendedWarranty: extendedWarranty ?? this.extendedWarranty,
+      fastag: fastag ?? this.fastag,
       tcsPercentage: tcsPercentage ?? this.tcsPercentage,
       discount: discount ?? this.discount,
+      extraRows: extraRows ?? this.extraRows,
+      savedFormatRows: savedFormatRows ?? this.savedFormatRows,
+      selectedPriceItem: clearSelectedPriceItem
+          ? null
+          : (selectedPriceItem ?? this.selectedPriceItem),
       status: status ?? this.status,
       savedQuotation: clearSavedQuotation
           ? null
           : (savedQuotation ?? this.savedQuotation),
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      formatMessage:
+          clearFormatMessage ? null : (formatMessage ?? this.formatMessage),
       prefillVersion: prefillVersion ?? this.prefillVersion,
     );
   }
@@ -134,11 +183,16 @@ class QuotationFormState extends Equatable {
         accessories,
         sot,
         extendedWarranty,
+        fastag,
         tcsPercentage,
         discount,
+        extraRows,
+        savedFormatRows,
+        selectedPriceItem,
         status,
         savedQuotation,
         errorMessage,
+        formatMessage,
         prefillVersion,
       ];
 }

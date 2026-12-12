@@ -14,7 +14,13 @@ class StockVariantsScreen extends StatelessWidget {
   });
 
   final ModelGroup initialModelGroup;
-  final void Function(String carModel, String color) onCreateQuotation;
+  final void Function(
+    String carModel,
+    String color, {
+    String? stockModel,
+    String? stockVariant,
+    String? newTrim,
+  }) onCreateQuotation;
 
   ModelGroup _resolveCurrentModel(StockState state) {
     if (state is StockLoaded) {

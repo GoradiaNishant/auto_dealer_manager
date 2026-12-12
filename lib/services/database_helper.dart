@@ -15,10 +15,11 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
 
   static const String _dbName = 'auto_dealer_manager.db';
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 5;
 
   static const String tableQuotations = 'quotations';
   static const String tableStockItems = 'stock_items';
+  static const String tablePriceList = 'price_list_items';
 
   final String? _customPath;
   Database? _database;
@@ -67,13 +68,16 @@ class DatabaseHelper {
         accessories REAL NOT NULL DEFAULT 0,
         sot REAL NOT NULL DEFAULT 0,
         extended_warranty REAL NOT NULL DEFAULT 0,
+        fastag REAL NOT NULL DEFAULT 0,
         tcs_percentage REAL NOT NULL DEFAULT 0,
         discount REAL NOT NULL DEFAULT 0,
+        extra_rows_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL
       )
     ''');
 
     await _createStockItemsTable(db);
+    await _createPriceListTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -82,6 +86,33 @@ class DatabaseHelper {
       // new_trim, and sheet_name while keeping quotations intact.
       await db.execute('DROP TABLE IF EXISTS $tableStockItems');
       await _createStockItemsTable(db);
+    }
+    if (oldVersion < 5) {
+      await _ensureQuotationColumn(
+        db,
+        'fastag',
+        'REAL NOT NULL DEFAULT 0',
+      );
+      await _ensureQuotationColumn(
+        db,
+        'extra_rows_json',
+        "TEXT NOT NULL DEFAULT '[]'",
+      );
+      await _createPriceListTable(db);
+    }
+  }
+
+  Future<void> _ensureQuotationColumn(
+    Database db,
+    String columnName,
+    String columnDef,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($tableQuotations)');
+    final exists = columns.any((col) => col['name'] == columnName);
+    if (!exists) {
+      await db.execute(
+        'ALTER TABLE $tableQuotations ADD COLUMN $columnName $columnDef',
+      );
     }
   }
 
@@ -104,6 +135,32 @@ class DatabaseHelper {
         stock_location TEXT NOT NULL DEFAULT '',
         new_trim TEXT NOT NULL DEFAULT '',
         sheet_name TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+  }
+
+  Future<void> _createPriceListTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tablePriceList (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_file TEXT NOT NULL DEFAULT '',
+        effective_date TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL,
+        variant TEXT NOT NULL,
+        fuel_type TEXT NOT NULL DEFAULT '',
+        transmission TEXT NOT NULL DEFAULT '',
+        ex_showroom REAL NOT NULL DEFAULT 0,
+        insurance REAL NOT NULL DEFAULT 0,
+        rto REAL NOT NULL DEFAULT 0,
+        m_tax REAL NOT NULL DEFAULT 0,
+        basic_kit REAL NOT NULL DEFAULT 0,
+        sot REAL NOT NULL DEFAULT 0,
+        ew REAL NOT NULL DEFAULT 0,
+        fastag REAL NOT NULL DEFAULT 0,
+        tcs_amount REAL NOT NULL DEFAULT 0,
+        tcs_percentage REAL NOT NULL DEFAULT 0,
+        on_road_price REAL NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL DEFAULT ''
       )
     ''');
   }

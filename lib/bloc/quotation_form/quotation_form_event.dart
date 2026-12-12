@@ -1,11 +1,16 @@
 import 'package:equatable/equatable.dart';
 import '../../models/car_quotation.dart';
+import '../../models/price_list_item.dart';
 
 abstract class QuotationFormEvent extends Equatable {
   const QuotationFormEvent();
 
   @override
   List<Object?> get props => [];
+}
+
+class QuotationFormInitRequested extends QuotationFormEvent {
+  const QuotationFormInitRequested();
 }
 
 class QuotationCarModelChanged extends QuotationFormEvent {
@@ -80,6 +85,70 @@ class QuotationExtendedWarrantyChanged extends QuotationFormEvent {
   List<Object?> get props => [value];
 }
 
+class QuotationFastagChanged extends QuotationFormEvent {
+  const QuotationFastagChanged(this.value);
+  final String value;
+
+  @override
+  List<Object?> get props => [value];
+}
+
+class QuotationExtraRowAdded extends QuotationFormEvent {
+  const QuotationExtraRowAdded({
+    required this.label,
+    this.amount = 0,
+    this.saveToFormat = true,
+  });
+
+  final String label;
+  final double amount;
+  final bool saveToFormat;
+
+  @override
+  List<Object?> get props => [label, amount, saveToFormat];
+}
+
+class QuotationExtraRowUpdated extends QuotationFormEvent {
+  const QuotationExtraRowUpdated({
+    required this.index,
+    required this.label,
+    required this.amountRaw,
+  });
+
+  final int index;
+  final String label;
+  final String amountRaw;
+
+  @override
+  List<Object?> get props => [index, label, amountRaw];
+}
+
+class QuotationExtraRowRemoved extends QuotationFormEvent {
+  const QuotationExtraRowRemoved(this.index);
+
+  final int index;
+
+  @override
+  List<Object?> get props => [index];
+}
+
+class QuotationSaveTableFormatRequested extends QuotationFormEvent {
+  const QuotationSaveTableFormatRequested();
+}
+
+class QuotationApplyPriceListItemRequested extends QuotationFormEvent {
+  const QuotationApplyPriceListItemRequested(
+    this.priceItem, {
+    this.carModelOverride,
+  });
+
+  final PriceListItem priceItem;
+  final String? carModelOverride;
+
+  @override
+  List<Object?> get props => [priceItem, carModelOverride];
+}
+
 class QuotationTcsPercentageChanged extends QuotationFormEvent {
   const QuotationTcsPercentageChanged(this.value);
   final String value;
@@ -100,13 +169,15 @@ class QuotationPrefillRequested extends QuotationFormEvent {
   const QuotationPrefillRequested({
     required this.carModel,
     required this.color,
+    this.priceItem,
   });
 
   final String carModel;
   final String color;
+  final PriceListItem? priceItem;
 
   @override
-  List<Object?> get props => [carModel, color];
+  List<Object?> get props => [carModel, color, priceItem];
 }
 
 class QuotationLoadExistingRequested extends QuotationFormEvent {

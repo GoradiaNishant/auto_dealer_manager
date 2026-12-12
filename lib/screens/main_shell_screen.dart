@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../bloc/price_list/price_list_bloc.dart';
 import '../bloc/quotation_form/quotation_form_bloc.dart';
 import '../bloc/quotation_form/quotation_form_event.dart';
+import '../models/price_list_item.dart';
+import '../services/pdf_generator_service.dart';
+import '../services/price_matcher_service.dart';
 import '../services/share_service.dart';
 import 'quotation_form_screen.dart';
 import 'stock/stock_models_screen.dart';
@@ -24,16 +28,143 @@ class _MainShellScreenState extends State<MainShellScreen> {
   final GlobalKey<NavigatorState> _stockNavigatorKey =
       GlobalKey<NavigatorState>();
 
-  void _handleCreateQuotationFromStock(String carModel, String color) {
+  final PriceMatcherService _priceMatcher = const PriceMatcherService();
+
+  Future<void> _handleCreateQuotationFromStock(
+    String carModel,
+    String color, {
+    String? stockModel,
+    String? stockVariant,
+    String? newTrim,
+  }) async {
+    final priceCatalog = context.read<PriceListBloc>().state.items;
+    PriceListItem? matchedPrice;
+
+    if (priceCatalog.isNotEmpty) {
+      final result = _priceMatcher.findBestMatch(
+        stockModel: stockModel ?? carModel,
+        stockVariant: stockVariant ?? carModel,
+        color: color,
+        newTrim: newTrim ?? '',
+        catalog: priceCatalog,
+      );
+
+      if (result.bestMatch != null && result.isHighConfidence) {
+        matchedPrice = result.bestMatch;
+      } else if (result.candidates.isNotEmpty && mounted) {
+        matchedPrice = await _pickCandidateSheet(
+          carModel: carModel,
+          candidates: result.candidates.map((c) => c.item).toList(),
+        );
+      }
+    }
+
+    if (!mounted) return;
     context.read<QuotationFormBloc>().add(
           QuotationPrefillRequested(
             carModel: carModel,
             color: color,
+            priceItem: matchedPrice,
           ),
         );
     setState(() {
       _currentIndex = 0;
     });
+
+    if (matchedPrice != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Loaded price: ${matchedPrice.model} - ${matchedPrice.variant} (${matchedPrice.fuelType})',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<PriceListItem?> _pickCandidateSheet({
+    required String carModel,
+    required List<PriceListItem> candidates,
+  }) async {
+    return showModalBottomSheet<PriceListItem>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetCtx).size.height * 0.65,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Select Price List Variant',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Multiple possible matches found for "$carModel":',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: candidates.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, idx) {
+                      final item = candidates[idx];
+                      return ListTile(
+                        title: Text(
+                          '${item.model} • ${item.variant}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          '${item.fuelType} • Ex: ${PdfGeneratorService.formatCurrency(item.exShowroom)}',
+                        ),
+                        trailing: Text(
+                          PdfGeneratorService.formatCurrency(item.onRoadPrice),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        onTap: () => Navigator.of(sheetCtx).pop(item),
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(sheetCtx).pop(null),
+                    child: const Text('Continue Without Price'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override

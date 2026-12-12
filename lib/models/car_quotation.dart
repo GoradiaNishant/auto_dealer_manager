@@ -1,4 +1,45 @@
+import 'dart:convert';
+
 import 'package:equatable/equatable.dart';
+
+class QuotationExtraRow extends Equatable {
+  const QuotationExtraRow({
+    required this.label,
+    this.amount = 0,
+  });
+
+  final String label;
+  final double amount;
+
+  QuotationExtraRow copyWith({
+    String? label,
+    double? amount,
+  }) {
+    return QuotationExtraRow(
+      label: label ?? this.label,
+      amount: amount ?? this.amount,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'label': label,
+        'amount': amount,
+      };
+
+  factory QuotationExtraRow.fromMap(Map<String, dynamic> map) {
+    final rawAmount = map['amount'];
+    final parsed = rawAmount is num
+        ? rawAmount.toDouble()
+        : double.tryParse(rawAmount?.toString() ?? '') ?? 0.0;
+    return QuotationExtraRow(
+      label: (map['label'] ?? '').toString(),
+      amount: parsed,
+    );
+  }
+
+  @override
+  List<Object?> get props => [label, amount];
+}
 
 class CarQuotation extends Equatable {
   const CarQuotation({
@@ -12,8 +53,10 @@ class CarQuotation extends Equatable {
     this.accessories = 0,
     this.sot = 0,
     this.extendedWarranty = 0,
+    this.fastag = 0,
     this.tcsPercentage = 0,
     this.discount = 0,
+    this.extraRows = const [],
     required this.createdAt,
   });
 
@@ -27,11 +70,16 @@ class CarQuotation extends Equatable {
   final double accessories;
   final double sot;
   final double extendedWarranty;
+  final double fastag;
   final double tcsPercentage;
   final double discount;
+  final List<QuotationExtraRow> extraRows;
   final DateTime createdAt;
 
   double get tcsAmount => exShowroom * (tcsPercentage / 100);
+
+  double get extraRowsTotal =>
+      extraRows.fold(0.0, (sum, row) => sum + row.amount);
 
   double get onRoadPrice =>
       exShowroom +
@@ -41,7 +89,9 @@ class CarQuotation extends Equatable {
       accessories +
       sot +
       extendedWarranty +
-      tcsAmount;
+      fastag +
+      tcsAmount +
+      extraRowsTotal;
 
   double get finalPrice =>
       (onRoadPrice - discount).clamp(0.0, double.infinity).toDouble();
@@ -58,8 +108,10 @@ class CarQuotation extends Equatable {
     double? accessories,
     double? sot,
     double? extendedWarranty,
+    double? fastag,
     double? tcsPercentage,
     double? discount,
+    List<QuotationExtraRow>? extraRows,
     DateTime? createdAt,
   }) {
     return CarQuotation(
@@ -73,8 +125,10 @@ class CarQuotation extends Equatable {
       accessories: accessories ?? this.accessories,
       sot: sot ?? this.sot,
       extendedWarranty: extendedWarranty ?? this.extendedWarranty,
+      fastag: fastag ?? this.fastag,
       tcsPercentage: tcsPercentage ?? this.tcsPercentage,
       discount: discount ?? this.discount,
+      extraRows: extraRows ?? this.extraRows,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -91,8 +145,11 @@ class CarQuotation extends Equatable {
       'accessories': accessories,
       'sot': sot,
       'extended_warranty': extendedWarranty,
+      'fastag': fastag,
       'tcs_percentage': tcsPercentage,
       'discount': discount,
+      'extra_rows_json':
+          jsonEncode(extraRows.map((row) => row.toMap()).toList()),
       'created_at': createdAt.toIso8601String(),
     };
   }
@@ -109,11 +166,27 @@ class CarQuotation extends Equatable {
       accessories: _toDouble(map['accessories']),
       sot: _toDouble(map['sot']),
       extendedWarranty: _toDouble(map['extended_warranty']),
+      fastag: _toDouble(map['fastag']),
       tcsPercentage: _toDouble(map['tcs_percentage']),
       discount: _toDouble(map['discount']),
+      extraRows: _decodeExtraRows(map['extra_rows_json']),
       createdAt: DateTime.tryParse((map['created_at'] ?? '').toString()) ??
           DateTime.now(),
     );
+  }
+
+  static List<QuotationExtraRow> _decodeExtraRows(dynamic raw) {
+    if (raw == null) return const [];
+    try {
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => QuotationExtraRow.fromMap(Map<String, dynamic>.from(m)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   static double _toDouble(dynamic value) {
@@ -133,8 +206,10 @@ class CarQuotation extends Equatable {
         accessories,
         sot,
         extendedWarranty,
+        fastag,
         tcsPercentage,
         discount,
+        extraRows,
         createdAt,
       ];
 }

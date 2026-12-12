@@ -16,6 +16,7 @@ class QuotationRepository {
   static const int maxHistoryCount = 100;
   static const String _prefsQuotationsKey = 'web_quotations_json';
   static const String _prefsNextIdKey = 'web_quotations_next_id';
+  static const String _prefsSavedFormatKey = 'quotation_saved_table_format_v1';
 
   final DatabaseHelper _dbHelper;
   final bool _usePrefsStorage;
@@ -148,5 +149,31 @@ class QuotationRepository {
   ) async {
     final encoded = jsonEncode(list.map((q) => q.toMap()).toList());
     await prefs.setString(_prefsQuotationsKey, encoded);
+  }
+
+  Future<List<QuotationExtraRow>> getSavedTableFormat() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsSavedFormatKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => QuotationExtraRow.fromMap(Map<String, dynamic>.from(m)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveTableFormat(List<QuotationExtraRow> rows) async {
+    final prefs = await SharedPreferences.getInstance();
+    final sanitized = rows
+        .where((r) => r.label.trim().isNotEmpty)
+        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .toList();
+    final encoded = jsonEncode(sanitized.map((r) => r.toMap()).toList());
+    await prefs.setString(_prefsSavedFormatKey, encoded);
   }
 }

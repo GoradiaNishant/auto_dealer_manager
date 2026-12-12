@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/car_quotation.dart';
 import '../services/pdf_generator_service.dart';
 
 class QuotationPreviewTable extends StatelessWidget {
@@ -13,8 +14,10 @@ class QuotationPreviewTable extends StatelessWidget {
     required this.accessories,
     required this.sot,
     required this.extendedWarranty,
+    this.fastag = 0,
     required this.tcsPercentage,
     required this.tcsAmount,
+    this.extraRows = const [],
     required this.onRoadPrice,
     required this.discount,
     required this.finalPrice,
@@ -30,8 +33,10 @@ class QuotationPreviewTable extends StatelessWidget {
   final double accessories;
   final double sot;
   final double extendedWarranty;
+  final double fastag;
   final double tcsPercentage;
   final double tcsAmount;
+  final List<QuotationExtraRow> extraRows;
   final double onRoadPrice;
   final double discount;
   final double finalPrice;
@@ -76,10 +81,14 @@ class QuotationPreviewTable extends StatelessWidget {
           _buildItemRow('Accessories', accessories),
           _buildItemRow('SOT', sot),
           _buildItemRow('Extended Warranty', extendedWarranty),
+          _buildItemRow('Fastag', fastag),
           _buildItemRow(
             'TCS (${tcsPercentage.toStringAsFixed(tcsPercentage % 1 == 0 ? 0 : 2)}%)',
             tcsAmount,
           ),
+          ...extraRows
+              .where((row) => row.label.trim().isNotEmpty)
+              .map((row) => _buildItemRow(row.label.trim(), row.amount)),
           _buildHighlightRow(
             label: 'On-Road Price',
             amount: onRoadPrice,

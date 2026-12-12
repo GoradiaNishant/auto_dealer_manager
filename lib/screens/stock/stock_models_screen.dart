@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
+import '../../bloc/price_list/price_list_bloc.dart';
+import '../../bloc/price_list/price_list_event.dart';
+import '../../bloc/price_list/price_list_state.dart';
 import '../../bloc/stock/stock_bloc.dart';
 import '../../bloc/stock/stock_event.dart';
 import '../../bloc/stock/stock_state.dart';
+import '../../models/price_list_item.dart';
 import '../../models/stock_hierarchy.dart';
 import '../../models/stock_item.dart';
+import '../../services/pdf_generator_service.dart';
+import '../../services/price_matcher_service.dart';
 import '../../widgets/stock_unit_detail_card.dart';
 
 class StockModelsScreen extends StatefulWidget {
@@ -15,7 +21,13 @@ class StockModelsScreen extends StatefulWidget {
     required this.onCreateQuotation,
   });
 
-  final void Function(String carModel, String color) onCreateQuotation;
+  final void Function(
+    String carModel,
+    String color, {
+    String? stockModel,
+    String? stockVariant,
+    String? newTrim,
+  }) onCreateQuotation;
 
   @override
   State<StockModelsScreen> createState() => _StockModelsScreenState();
@@ -69,6 +81,49 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
   final Set<String> _expandedModels = <String>{};
   final Set<String> _expandedVariants = <String>{};
   final Set<String> _expandedColors = <String>{};
+  final PriceMatcherService _priceMatcher = const PriceMatcherService();
+
+  int _cachedStockIdentity = -1;
+  int _cachedPriceIdentity = -1;
+  Map<String, PriceListItem> _cachedMappedPrices = const {};
+
+  Map<String, PriceListItem> _resolveMappedPrices(
+    List<ModelGroup> models,
+    List<PriceListItem> catalog,
+  ) {
+    final stockId = identityHashCode(models);
+    final priceId = identityHashCode(catalog);
+    if (stockId == _cachedStockIdentity && priceId == _cachedPriceIdentity) {
+      return _cachedMappedPrices;
+    }
+
+    _cachedStockIdentity = stockId;
+    _cachedPriceIdentity = priceId;
+    if (catalog.isEmpty || models.isEmpty) {
+      _cachedMappedPrices = const {};
+      return _cachedMappedPrices;
+    }
+
+    final pairs = <({String model, String variant, String newTrim})>[];
+    for (final m in models) {
+      for (final v in m.variants) {
+        String sampleTrim = '';
+        if (v.colors.isNotEmpty && v.colors.first.units.isNotEmpty) {
+          sampleTrim = v.colors.first.units.first.newTrim;
+        }
+        pairs.add((
+          model: m.modelName,
+          variant: v.variantName,
+          newTrim: sampleTrim,
+        ));
+      }
+    }
+    _cachedMappedPrices = _priceMatcher.mapStockVariants(
+      pairs: pairs,
+      catalog: catalog,
+    );
+    return _cachedMappedPrices;
+  }
 
   @override
   void dispose() {
@@ -191,49 +246,127 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
               },
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: BlocBuilder<PriceListBloc, PriceListState>(
+              builder: (context, priceState) {
+                return IconButton(
+                  tooltip: 'Upload Price List Excel(s)',
+                  onPressed: priceState.isLoading
+                      ? null
+                      : () {
+                          context
+                              .read<PriceListBloc>()
+                              .add(const UploadPriceListFilesEvent());
+                        },
+                  icon: Badge(
+                    isLabelVisible: priceState.items.isNotEmpty,
+                    label: Text('${priceState.totalModels}'),
+                    child: const Icon(Icons.price_change_outlined),
+                  ),
+                );
+              },
+            ),
+          ),
           BlocBuilder<StockBloc, StockState>(
             builder: (context, state) {
-              if (state is StockLoaded && state.allTotalUnits > 0) {
-                return PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'collapse') {
-                      _collapseAll();
-                    } else if (value == 'clear') {
-                      _searchController.clear();
-                      _collapseAll();
-                      context.read<StockBloc>().add(const ClearStockEvent());
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'collapse',
-                      child: Row(
-                        children: [
-                          Icon(Icons.unfold_less, size: 18),
-                          SizedBox(width: 8),
-                          Text('Collapse All'),
-                        ],
+              return BlocBuilder<PriceListBloc, PriceListState>(
+                builder: (context, priceState) {
+                  final hasStock = state is StockLoaded && state.allTotalUnits > 0;
+                  final hasPrices = priceState.items.isNotEmpty;
+                  if (!hasStock && !hasPrices) {
+                    return const SizedBox(width: 8);
+                  }
+                  return PopupMenuButton<String>(
+                    onSelected: (value) {
+                      if (value == 'collapse') {
+                        _collapseAll();
+                      } else if (value == 'upload_prices') {
+                        context
+                            .read<PriceListBloc>()
+                            .add(const UploadPriceListFilesEvent());
+                      } else if (value == 'clear_prices') {
+                        context
+                            .read<PriceListBloc>()
+                            .add(const ClearPriceListEvent());
+                      } else if (value == 'clear') {
+                        _searchController.clear();
+                        _collapseAll();
+                        context.read<StockBloc>().add(const ClearStockEvent());
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'upload_prices',
+                        child: Row(
+                          children: [
+                            Icon(Icons.price_change_outlined, size: 18),
+                            SizedBox(width: 8),
+                            Text('Upload Price Lists (.xlsx)'),
+                          ],
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'clear',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, size: 18),
-                          SizedBox(width: 8),
-                          Text('Clear Stock Data'),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              }
-              return const SizedBox(width: 8);
+                      if (hasStock)
+                        const PopupMenuItem(
+                          value: 'collapse',
+                          child: Row(
+                            children: [
+                              Icon(Icons.unfold_less, size: 18),
+                              SizedBox(width: 8),
+                              Text('Collapse All'),
+                            ],
+                          ),
+                        ),
+                      if (hasPrices)
+                        const PopupMenuItem(
+                          value: 'clear_prices',
+                          child: Row(
+                            children: [
+                              Icon(Icons.money_off_outlined, size: 18),
+                              SizedBox(width: 8),
+                              Text('Clear Price Lists'),
+                            ],
+                          ),
+                        ),
+                      if (hasStock)
+                        const PopupMenuItem(
+                          value: 'clear',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline, size: 18),
+                              SizedBox(width: 8),
+                              Text('Clear Stock Data'),
+                            ],
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              );
             },
           ),
         ],
       ),
-      body: BlocConsumer<StockBloc, StockState>(
+      body: BlocListener<PriceListBloc, PriceListState>(
+        listener: (context, priceState) {
+          final msg = priceState.errorMessage ?? priceState.statusMessage;
+          if (msg != null && msg.isNotEmpty) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(msg),
+                  backgroundColor: priceState.errorMessage != null
+                      ? theme.colorScheme.error
+                      : null,
+                ),
+              );
+            context
+                .read<PriceListBloc>()
+                .add(const ClearPriceListBannerEvent());
+          }
+        },
+        child: BlocConsumer<StockBloc, StockState>(
         listener: (context, state) {
           if (state is StockLoaded &&
               state.searchQuery.isEmpty &&
@@ -364,6 +497,11 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
             );
           }
 
+          final priceState = context.watch<PriceListBloc>().state;
+          final mappedPrices = _resolveMappedPrices(
+            loaded.models,
+            priceState.items,
+          );
           final visibleNodes = _buildVisibleNodes(loaded.models);
 
           return ListView.builder(
@@ -374,6 +512,13 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
               if (index == 0) {
                 return _InventoryHeaderSection(
                   loaded: loaded,
+                  priceState: priceState,
+                  mappedVariantCount: mappedPrices.length,
+                  onUploadPriceLists: () {
+                    context
+                        .read<PriceListBloc>()
+                        .add(const UploadPriceListFilesEvent());
+                  },
                   dateFmt: dateFmt,
                   searchController: _searchController,
                   onSearchChanged: (value) {
@@ -415,6 +560,11 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                 _VariantNode() => _VariantExpansionCard(
                     variantGroup: node.variant,
                     isExpanded: node.isExpanded,
+                    mappedPrice: mappedPrices[PriceMatcherService.stockUnitKey(
+                      node.modelName,
+                      node.variant.variantName,
+                    )],
+                    hasPriceCatalog: priceState.items.isNotEmpty,
                     onTap: () => _toggleVariant(
                       node.modelName,
                       node.variant.variantName,
@@ -423,6 +573,10 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                 _ColorNode() => _ColorExpansionCard(
                     colorGroup: node.color,
                     isExpanded: node.isExpanded,
+                    mappedPrice: mappedPrices[PriceMatcherService.stockUnitKey(
+                      node.modelName,
+                      node.variantName,
+                    )],
                     onTap: () => _toggleColor(
                       node.modelName,
                       node.variantName,
@@ -431,6 +585,11 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                     onCreateQuotation: () => widget.onCreateQuotation(
                       '${node.modelName} ${node.variantName}'.trim(),
                       node.color.colorName,
+                      stockModel: node.modelName,
+                      stockVariant: node.variantName,
+                      newTrim: node.color.units.isNotEmpty
+                          ? node.color.units.first.newTrim
+                          : '',
                     ),
                   ),
                 _RecordNode() => Padding(
@@ -440,6 +599,9 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                       onCreateQuotation: () => widget.onCreateQuotation(
                         '${node.unit.model} ${node.unit.variant}'.trim(),
                         node.unit.color,
+                        stockModel: node.unit.model,
+                        stockVariant: node.unit.variant,
+                        newTrim: node.unit.newTrim,
                       ),
                     ),
                   ),
@@ -448,6 +610,7 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
           );
         },
       ),
+      ),
     );
   }
 }
@@ -455,6 +618,9 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
 class _InventoryHeaderSection extends StatelessWidget {
   const _InventoryHeaderSection({
     required this.loaded,
+    required this.priceState,
+    required this.mappedVariantCount,
+    required this.onUploadPriceLists,
     required this.dateFmt,
     required this.searchController,
     required this.onSearchChanged,
@@ -465,6 +631,9 @@ class _InventoryHeaderSection extends StatelessWidget {
   });
 
   final StockLoaded loaded;
+  final PriceListState priceState;
+  final int mappedVariantCount;
+  final VoidCallback onUploadPriceLists;
   final DateFormat dateFmt;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -544,6 +713,13 @@ class _InventoryHeaderSection extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        _PriceListMappingCard(
+          priceState: priceState,
+          mappedVariantCount: mappedVariantCount,
+          totalVisibleVariants: loaded.totalVariants,
+          onUploadPriceLists: onUploadPriceLists,
         ),
         const SizedBox(height: 12),
         TextField(
@@ -688,6 +864,94 @@ class _InventoryHeaderSection extends StatelessWidget {
   }
 }
 
+class _PriceListMappingCard extends StatelessWidget {
+  const _PriceListMappingCard({
+    required this.priceState,
+    required this.mappedVariantCount,
+    required this.totalVisibleVariants,
+    required this.onUploadPriceLists,
+  });
+
+  final PriceListState priceState;
+  final int mappedVariantCount;
+  final int totalVisibleVariants;
+  final VoidCallback onUploadPriceLists;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasPrices = priceState.items.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: hasPrices
+            ? const Color(0xFFE6F4EA).withValues(alpha: 0.7)
+            : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: hasPrices
+              ? const Color(0xFF137333).withValues(alpha: 0.35)
+              : theme.colorScheme.outlineVariant,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasPrices ? Icons.price_check : Icons.price_change_outlined,
+            size: 20,
+            color: hasPrices
+                ? const Color(0xFF137333)
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasPrices
+                      ? '${priceState.totalModels} Price Models (${priceState.totalVariants} variants)'
+                      : 'No Price List Uploaded',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: hasPrices
+                        ? const Color(0xFF137333)
+                        : theme.colorScheme.onSurface,
+                  ),
+                ),
+                Text(
+                  hasPrices
+                      ? '$mappedVariantCount/$totalVisibleVariants stock variants mapped for auto-quotation'
+                      : 'Upload price list .xlsx file(s) to auto-map prices to stock variants',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonalIcon(
+            onPressed: priceState.isLoading ? null : onUploadPriceLists,
+            style: FilledButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+            ),
+            icon: priceState.isLoading
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.upload_file, size: 16),
+            label: Text(hasPrices ? 'Update' : 'Upload'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _KpiTile extends StatelessWidget {
   const _KpiTile({
     required this.value,
@@ -815,11 +1079,15 @@ class _VariantExpansionCard extends StatelessWidget {
     required this.variantGroup,
     required this.isExpanded,
     required this.onTap,
+    this.mappedPrice,
+    this.hasPriceCatalog = false,
   });
 
   final VariantGroup variantGroup;
   final bool isExpanded;
   final VoidCallback onTap;
+  final PriceListItem? mappedPrice;
+  final bool hasPriceCatalog;
 
   @override
   Widget build(BuildContext context) {
@@ -882,6 +1150,34 @@ class _VariantExpansionCard extends StatelessWidget {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (mappedPrice != null) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE6F4EA),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${mappedPrice!.model} • ${mappedPrice!.variant} (${mappedPrice!.fuelType}) • Ex: ${PdfGeneratorService.formatCurrency(mappedPrice!.exShowroom)} | On-Road: ${PdfGeneratorService.formatCurrency(mappedPrice!.onRoadPrice)}',
+                      style: const TextStyle(
+                        color: Color(0xFF137333),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ] else if (hasPriceCatalog) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'No exact price match — select variant manually when creating quotation',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
                 if (variantGroup.statusCounts.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   _StatusBreakdownRow(statusCounts: variantGroup.statusCounts),
@@ -901,12 +1197,14 @@ class _ColorExpansionCard extends StatelessWidget {
     required this.isExpanded,
     required this.onTap,
     required this.onCreateQuotation,
+    this.mappedPrice,
   });
 
   final ColorGroup colorGroup;
   final bool isExpanded;
   final VoidCallback onTap;
   final VoidCallback onCreateQuotation;
+  final PriceListItem? mappedPrice;
 
   @override
   Widget build(BuildContext context) {
@@ -975,7 +1273,11 @@ class _ColorExpansionCard extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                     ),
                     icon: const Icon(Icons.request_quote, size: 15),
-                    label: const Text('Create Quotation'),
+                    label: Text(
+                      mappedPrice != null
+                          ? 'Create Quotation (${PdfGeneratorService.formatCurrency(mappedPrice!.onRoadPrice)})'
+                          : 'Create Quotation',
+                    ),
                   ),
                 ),
               ],

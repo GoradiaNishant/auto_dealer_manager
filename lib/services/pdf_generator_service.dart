@@ -106,9 +106,21 @@ class PdfGeneratorService {
                     formatCurrency(quotation.extendedWarranty),
                   ),
                   _buildLineItemRow(
+                    'Fastag',
+                    formatCurrency(quotation.fastag),
+                  ),
+                  _buildLineItemRow(
                     'TCS (${quotation.tcsPercentage.toStringAsFixed(quotation.tcsPercentage % 1 == 0 ? 0 : 2)}%)',
                     formatCurrency(quotation.tcsAmount),
                   ),
+                  ...quotation.extraRows
+                      .where((row) => row.label.trim().isNotEmpty)
+                      .map(
+                        (row) => _buildLineItemRow(
+                          row.label.trim(),
+                          formatCurrency(row.amount),
+                        ),
+                      ),
                   _buildHighlightRow(
                     'On-Road Price',
                     formatCurrency(quotation.onRoadPrice),
