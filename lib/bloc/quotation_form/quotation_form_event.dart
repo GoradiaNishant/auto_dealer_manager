@@ -21,6 +21,14 @@ class QuotationCarModelChanged extends QuotationFormEvent {
   List<Object?> get props => [carModel];
 }
 
+class QuotationVariantChanged extends QuotationFormEvent {
+  const QuotationVariantChanged(this.variant);
+  final String variant;
+
+  @override
+  List<Object?> get props => [variant];
+}
+
 class QuotationColorChanged extends QuotationFormEvent {
   const QuotationColorChanged(this.color);
   final String color;
@@ -168,16 +176,18 @@ class QuotationDiscountChanged extends QuotationFormEvent {
 class QuotationPrefillRequested extends QuotationFormEvent {
   const QuotationPrefillRequested({
     required this.carModel,
+    this.variant = '',
     required this.color,
     this.priceItem,
   });
 
   final String carModel;
+  final String variant;
   final String color;
   final PriceListItem? priceItem;
 
   @override
-  List<Object?> get props => [carModel, color, priceItem];
+  List<Object?> get props => [carModel, variant, color, priceItem];
 }
 
 class QuotationLoadExistingRequested extends QuotationFormEvent {

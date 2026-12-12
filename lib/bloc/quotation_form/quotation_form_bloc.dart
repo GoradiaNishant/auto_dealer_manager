@@ -17,6 +17,14 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
         clearErrorMessage: true,
       ));
     });
+    on<QuotationVariantChanged>((event, emit) {
+      emit(state.copyWith(
+        variant: event.variant,
+        clearSelectedPriceItem: true,
+        status: QuotationFormStatus.editing,
+        clearErrorMessage: true,
+      ));
+    });
     on<QuotationColorChanged>((event, emit) {
       emit(state.copyWith(
         color: event.color,
@@ -107,6 +115,7 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
         emit(state.copyWith(
           clearEditingId: true,
           carModel: event.carModel,
+          variant: event.variant.trim().isNotEmpty ? event.variant : p.variant,
           color: event.color,
           exShowroom: p.exShowroom,
           insurance: p.insurance,
@@ -129,6 +138,7 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
         emit(state.copyWith(
           clearEditingId: true,
           carModel: event.carModel,
+          variant: event.variant,
           color: event.color,
           extraRows: keptRows,
           clearSelectedPriceItem: true,
@@ -143,6 +153,7 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
       final q = event.quotation;
       emit(QuotationFormState(
         carModel: q.carModel,
+        variant: q.variant,
         color: q.color,
         exShowroom: q.exShowroom,
         insurance: q.insurance,
@@ -283,7 +294,8 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
   ) {
     final p = event.priceItem;
     emit(state.copyWith(
-      carModel: event.carModelOverride ?? '${p.model} - ${p.variant}',
+      carModel: event.carModelOverride ?? p.model,
+      variant: p.variant,
       exShowroom: p.exShowroom,
       insurance: p.insurance,
       rto: p.rto,

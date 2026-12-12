@@ -60,9 +60,19 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
 
     if (!mounted) return;
+    final resolvedModel =
+        (stockModel != null && stockModel.trim().isNotEmpty)
+            ? stockModel.trim()
+            : (matchedPrice?.model ?? carModel);
+    final resolvedVariant =
+        (stockVariant != null && stockVariant.trim().isNotEmpty)
+            ? stockVariant.trim()
+            : (matchedPrice?.variant ?? '');
+
     context.read<QuotationFormBloc>().add(
           QuotationPrefillRequested(
-            carModel: carModel,
+            carModel: resolvedModel,
+            variant: resolvedVariant,
             color: color,
             priceItem: matchedPrice,
           ),

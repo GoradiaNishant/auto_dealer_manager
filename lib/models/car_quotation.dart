@@ -45,6 +45,7 @@ class CarQuotation extends Equatable {
   const CarQuotation({
     this.id,
     required this.carModel,
+    this.variant = '',
     required this.color,
     required this.exShowroom,
     this.insurance = 0,
@@ -62,7 +63,12 @@ class CarQuotation extends Equatable {
 
   final int? id;
   final String carModel;
+  final String variant;
   final String color;
+
+  String get fullModelName => variant.trim().isEmpty
+      ? carModel.trim()
+      : '${carModel.trim()} - ${variant.trim()}';
   final double exShowroom;
   final double insurance;
   final double rto;
@@ -100,6 +106,7 @@ class CarQuotation extends Equatable {
     int? id,
     bool clearId = false,
     String? carModel,
+    String? variant,
     String? color,
     double? exShowroom,
     double? insurance,
@@ -117,6 +124,7 @@ class CarQuotation extends Equatable {
     return CarQuotation(
       id: clearId ? null : (id ?? this.id),
       carModel: carModel ?? this.carModel,
+      variant: variant ?? this.variant,
       color: color ?? this.color,
       exShowroom: exShowroom ?? this.exShowroom,
       insurance: insurance ?? this.insurance,
@@ -137,6 +145,7 @@ class CarQuotation extends Equatable {
     return {
       if (id != null) 'id': id,
       'car_model': carModel,
+      'variant': variant,
       'color': color,
       'ex_showroom': exShowroom,
       'insurance': insurance,
@@ -158,6 +167,7 @@ class CarQuotation extends Equatable {
     return CarQuotation(
       id: map['id'] as int?,
       carModel: (map['car_model'] ?? '').toString(),
+      variant: (map['variant'] ?? '').toString(),
       color: (map['color'] ?? '').toString(),
       exShowroom: _toDouble(map['ex_showroom']),
       insurance: _toDouble(map['insurance']),
@@ -198,6 +208,7 @@ class CarQuotation extends Equatable {
   List<Object?> get props => [
         id,
         carModel,
+        variant,
         color,
         exShowroom,
         insurance,

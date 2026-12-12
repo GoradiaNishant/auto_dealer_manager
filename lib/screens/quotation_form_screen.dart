@@ -30,6 +30,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   late final ShareService _shareService;
 
   late final TextEditingController _carModelCtrl;
+  late final TextEditingController _variantCtrl;
   late final TextEditingController _colorCtrl;
   late final TextEditingController _exShowroomCtrl;
   late final TextEditingController _insuranceCtrl;
@@ -43,6 +44,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   late final TextEditingController _discountCtrl;
 
   late final FocusNode _carModelFocus;
+  late final FocusNode _variantFocus;
   late final FocusNode _colorFocus;
   late final FocusNode _exShowroomFocus;
   late final FocusNode _insuranceFocus;
@@ -67,6 +69,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     super.initState();
     _shareService = widget._shareService ?? ShareService();
     _carModelCtrl = TextEditingController();
+    _variantCtrl = TextEditingController();
     _colorCtrl = TextEditingController();
     _exShowroomCtrl = TextEditingController();
     _insuranceCtrl = TextEditingController();
@@ -80,6 +83,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _discountCtrl = TextEditingController();
 
     _carModelFocus = FocusNode();
+    _variantFocus = FocusNode();
     _colorFocus = FocusNode();
     _exShowroomFocus = FocusNode();
     _insuranceFocus = FocusNode();
@@ -99,6 +103,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   @override
   void dispose() {
     _carModelCtrl.dispose();
+    _variantCtrl.dispose();
     _colorCtrl.dispose();
     _exShowroomCtrl.dispose();
     _insuranceCtrl.dispose();
@@ -112,6 +117,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _discountCtrl.dispose();
 
     _carModelFocus.dispose();
+    _variantFocus.dispose();
     _colorFocus.dispose();
     _exShowroomFocus.dispose();
     _insuranceFocus.dispose();
@@ -142,6 +148,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   void _syncControllers(QuotationFormState state) {
     _lastSyncedVersion = state.prefillVersion;
     _carModelCtrl.text = state.carModel;
+    _variantCtrl.text = state.variant;
     _colorCtrl.text = state.color;
     _exShowroomCtrl.text = _formatInputNumber(state.exShowroom);
     _insuranceCtrl.text = _formatInputNumber(state.insurance);
@@ -342,7 +349,9 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
         final theme = Theme.of(context);
         final priceState = context.watch<PriceListBloc>().state;
         final matchingVariants = _priceMatcher.variantsForCarModelQuery(
-          state.carModel,
+          state.carModel.trim().isNotEmpty
+              ? '${state.carModel} ${state.variant}'.trim()
+              : state.variant,
           priceState.items,
         );
         if (_extraLabelCtrls.length != state.extraRows.length) {
@@ -389,6 +398,20 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                           border: OutlineInputBorder(),
                         ),
                         onChanged: (v) => bloc.add(QuotationCarModelChanged(v)),
+                        onSubmitted: (_) => _variantFocus.requestFocus(),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _variantCtrl,
+                        focusNode: _variantFocus,
+                        textInputAction: TextInputAction.next,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          labelText: 'Variant',
+                          hintText: 'e.g., 1.5 MPi MT S(O)',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (v) => bloc.add(QuotationVariantChanged(v)),
                         onSubmitted: (_) => _colorFocus.requestFocus(),
                       ),
                       if (matchingVariants.isNotEmpty) ...[
@@ -712,6 +735,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                     child: QuotationPreviewTable(
                       repaintBoundaryKey: _previewBoundaryKey,
                       carModel: state.carModel,
+                      variant: state.variant,
                       color: state.color,
                       exShowroom: state.exShowroom,
                       insurance: state.insurance,

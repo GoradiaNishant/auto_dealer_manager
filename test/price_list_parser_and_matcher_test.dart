@@ -281,7 +281,8 @@ void main() {
       try {
         final savedQuote = await quoteRepo.saveQuotation(
           CarQuotation(
-            carModel: 'New Creta - 1.5 King AT',
+            carModel: 'New Creta',
+            variant: '1.5 King AT',
             color: 'Atlas White',
             exShowroom: 1983300,
             insurance: 112780,
@@ -303,6 +304,8 @@ void main() {
 
         final loadedQuotes = await quoteRepo.getAllQuotations();
         expect(loadedQuotes.length, 1);
+        expect(loadedQuotes.first.carModel, 'New Creta');
+        expect(loadedQuotes.first.variant, '1.5 King AT');
         expect(loadedQuotes.first.fastag, 850);
         expect(loadedQuotes.first.extraRows.length, 1);
         expect(loadedQuotes.first.extraRows.first.label, 'HSRP Charges');

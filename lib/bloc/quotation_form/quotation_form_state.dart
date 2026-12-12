@@ -13,6 +13,7 @@ class QuotationFormState extends Equatable {
   const QuotationFormState({
     this.editingId,
     this.carModel = '',
+    this.variant = '',
     this.color = '',
     this.exShowroom = 0,
     this.insurance = 0,
@@ -36,6 +37,7 @@ class QuotationFormState extends Equatable {
 
   final int? editingId;
   final String carModel;
+  final String variant;
   final String color;
   final double exShowroom;
   final double insurance;
@@ -96,6 +98,7 @@ class QuotationFormState extends Equatable {
     return CarQuotation(
       id: editingId,
       carModel: carModel.trim(),
+      variant: variant.trim(),
       color: color.trim().isEmpty ? 'Standard' : color.trim(),
       exShowroom: exShowroom,
       insurance: insurance,
@@ -116,6 +119,7 @@ class QuotationFormState extends Equatable {
     int? editingId,
     bool clearEditingId = false,
     String? carModel,
+    String? variant,
     String? color,
     double? exShowroom,
     double? insurance,
@@ -143,6 +147,7 @@ class QuotationFormState extends Equatable {
     return QuotationFormState(
       editingId: clearEditingId ? null : (editingId ?? this.editingId),
       carModel: carModel ?? this.carModel,
+      variant: variant ?? this.variant,
       color: color ?? this.color,
       exShowroom: exShowroom ?? this.exShowroom,
       insurance: insurance ?? this.insurance,
@@ -175,6 +180,7 @@ class QuotationFormState extends Equatable {
   List<Object?> get props => [
         editingId,
         carModel,
+        variant,
         color,
         exShowroom,
         insurance,

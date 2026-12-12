@@ -196,8 +196,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Car Quotation'), findsOneWidget);
-      expect(find.text('New Creta P Creta 1.5 SX'), findsWidgets);
-      expect(find.text('Color: ATLAS WHITE'), findsOneWidget);
+      expect(find.text('Model'), findsOneWidget);
+      expect(find.text('New Creta P'), findsWidgets);
+      expect(find.text('Variant'), findsWidgets);
+      expect(find.text('Creta 1.5 SX'), findsWidgets);
+      expect(find.text('Color'), findsWidgets);
+      expect(find.text('ATLAS WHITE'), findsWidgets);
       expect(find.text('1509400'), findsOneWidget);
       expect(find.text('850'), findsOneWidget);
     },
@@ -218,8 +222,8 @@ void main() {
 
       final textFields =
           tester.widgetList<TextField>(find.byType(TextField)).toList();
-      expect(textFields.length, 12);
-      for (var i = 0; i < 11; i++) {
+      expect(textFields.length, 13);
+      for (var i = 0; i < 12; i++) {
         expect(textFields[i].textInputAction, TextInputAction.next);
       }
       expect(textFields.last.textInputAction, TextInputAction.done);

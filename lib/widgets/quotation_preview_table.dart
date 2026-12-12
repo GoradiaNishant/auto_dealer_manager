@@ -6,6 +6,7 @@ class QuotationPreviewTable extends StatelessWidget {
   const QuotationPreviewTable({
     super.key,
     required this.carModel,
+    this.variant = '',
     required this.color,
     required this.exShowroom,
     required this.insurance,
@@ -25,6 +26,7 @@ class QuotationPreviewTable extends StatelessWidget {
   });
 
   final String carModel;
+  final String variant;
   final String color;
   final double exShowroom;
   final double insurance;
@@ -58,18 +60,23 @@ class QuotationPreviewTable extends StatelessWidget {
           1: FlexColumnWidth(2),
         },
         children: [
-          _buildFullHeaderRow(
-            text: carModel.trim().isEmpty
-                ? 'CAR MODEL'
-                : carModel.trim().toUpperCase(),
+          _buildHeaderKeyValueRow(
+            label: 'Model',
+            value: carModel.trim().isEmpty ? '-' : carModel.trim(),
             backgroundColor: _yellowHeader,
-            fontSize: 15,
+            fontSize: 14,
             fontWeight: FontWeight.w800,
           ),
-          _buildFullHeaderRow(
-            text: color.trim().isEmpty
-                ? 'Color: Standard'
-                : 'Color: ${color.trim()}',
+          _buildHeaderKeyValueRow(
+            label: 'Variant',
+            value: variant.trim().isEmpty ? '-' : variant.trim(),
+            backgroundColor: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+          _buildHeaderKeyValueRow(
+            label: 'Color',
+            value: color.trim().isEmpty ? 'Standard' : color.trim(),
             backgroundColor: Colors.white,
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -120,8 +127,9 @@ class QuotationPreviewTable extends StatelessWidget {
     return tableWidget;
   }
 
-  TableRow _buildFullHeaderRow({
-    required String text,
+  TableRow _buildHeaderKeyValueRow({
+    required String label,
+    required String value,
     required Color backgroundColor,
     required double fontSize,
     required FontWeight fontWeight,
@@ -132,7 +140,7 @@ class QuotationPreviewTable extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Text(
-            text,
+            label,
             style: TextStyle(
               color: Colors.black,
               fontSize: fontSize,
@@ -140,7 +148,18 @@ class QuotationPreviewTable extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox.shrink(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+            ),
+          ),
+        ),
       ],
     );
   }

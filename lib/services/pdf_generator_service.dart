@@ -61,20 +61,31 @@ class PdfGeneratorService {
                   1: const pw.FlexColumnWidth(2),
                 },
                 children: [
-                  _buildFullSpanHeaderRow(
-                    text: quotation.carModel.isEmpty
-                        ? 'CAR MODEL'
-                        : quotation.carModel.toUpperCase(),
+                  _buildHeaderKeyValueRow(
+                    label: 'Model',
+                    value: quotation.carModel.trim().isEmpty
+                        ? '-'
+                        : quotation.carModel.trim(),
                     backgroundColor: yellowHeader,
-                    fontSize: 14,
+                    fontSize: 13,
                     isBold: true,
                   ),
-                  _buildFullSpanHeaderRow(
-                    text: quotation.color.isEmpty
-                        ? 'Color: Standard'
-                        : 'Color: ${quotation.color}',
+                  _buildHeaderKeyValueRow(
+                    label: 'Variant',
+                    value: quotation.variant.trim().isEmpty
+                        ? '-'
+                        : quotation.variant.trim(),
                     backgroundColor: PdfColors.white,
-                    fontSize: 12,
+                    fontSize: 11.5,
+                    isBold: true,
+                  ),
+                  _buildHeaderKeyValueRow(
+                    label: 'Color',
+                    value: quotation.color.trim().isEmpty
+                        ? 'Standard'
+                        : quotation.color.trim(),
+                    backgroundColor: PdfColors.white,
+                    fontSize: 11.5,
                     isBold: true,
                   ),
                   _buildLineItemRow(
@@ -161,7 +172,7 @@ class PdfGeneratorService {
   Future<File> generateQuotationPdf(CarQuotation quotation) async {
     final bytes = await generateQuotationPdfBytes(quotation);
     final dir = await getTemporaryDirectory();
-    final safeModel = quotation.carModel
+    final safeModel = quotation.fullModelName
         .replaceAll(RegExp(r'[^a-zA-Z0-9]+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
     final fileName =
@@ -171,29 +182,31 @@ class PdfGeneratorService {
     return file;
   }
 
-  pw.TableRow _buildFullSpanHeaderRow({
-    required String text,
+  pw.TableRow _buildHeaderKeyValueRow({
+    required String label,
+    required String value,
     required PdfColor backgroundColor,
     required double fontSize,
     required bool isBold,
   }) {
+    final style = pw.TextStyle(
+      fontSize: fontSize,
+      fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+    );
     return pw.TableRow(
       decoration: pw.BoxDecoration(color: backgroundColor),
       children: [
         pw.Padding(
           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: pw.Text(
-            text,
-            style: pw.TextStyle(
-              fontSize: fontSize,
-              fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            ),
-          ),
+          child: pw.Text(label, style: style),
         ),
-        pw.Container(
-          color: backgroundColor,
+        pw.Padding(
           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: pw.Text(''),
+          child: pw.Text(
+            value,
+            textAlign: pw.TextAlign.right,
+            style: style,
+          ),
         ),
       ],
     );

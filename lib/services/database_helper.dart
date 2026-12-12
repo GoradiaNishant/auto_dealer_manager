@@ -15,7 +15,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
 
   static const String _dbName = 'auto_dealer_manager.db';
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 6;
 
   static const String tableQuotations = 'quotations';
   static const String tableStockItems = 'stock_items';
@@ -60,6 +60,7 @@ class DatabaseHelper {
       CREATE TABLE $tableQuotations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         car_model TEXT NOT NULL,
+        variant TEXT NOT NULL DEFAULT '',
         color TEXT NOT NULL,
         ex_showroom REAL NOT NULL,
         insurance REAL NOT NULL DEFAULT 0,
@@ -99,6 +100,13 @@ class DatabaseHelper {
         "TEXT NOT NULL DEFAULT '[]'",
       );
       await _createPriceListTable(db);
+    }
+    if (oldVersion < 6) {
+      await _ensureQuotationColumn(
+        db,
+        'variant',
+        "TEXT NOT NULL DEFAULT ''",
+      );
     }
   }
 

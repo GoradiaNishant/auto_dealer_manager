@@ -118,7 +118,7 @@ class QuotationHistoryScreen extends StatelessWidget {
                     vertical: 8,
                   ),
                   title: Text(
-                    q.carModel,
+                    q.fullModelName,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   subtitle: Column(

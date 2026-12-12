@@ -31,7 +31,7 @@ class ShareService {
             ),
           ],
           text: summary,
-          subject: 'Car Quotation - ${quotation.carModel}',
+          subject: 'Car Quotation - ${quotation.fullModelName}',
         ),
       );
       return;
@@ -42,7 +42,7 @@ class ShareService {
       ShareParams(
         files: [XFile(pdfFile.path, mimeType: 'application/pdf')],
         text: summary,
-        subject: 'Car Quotation - ${quotation.carModel}',
+        subject: 'Car Quotation - ${quotation.fullModelName}',
       ),
     );
   }
@@ -77,7 +77,7 @@ class ShareService {
             ),
           ],
           text: _buildShareText(quotation),
-          subject: 'Car Quotation - ${quotation.carModel}',
+          subject: 'Car Quotation - ${quotation.fullModelName}',
         ),
       );
       return;
@@ -92,7 +92,7 @@ class ShareService {
       ShareParams(
         files: [XFile(imageFile.path, mimeType: 'image/png')],
         text: _buildShareText(quotation),
-        subject: 'Car Quotation - ${quotation.carModel}',
+        subject: 'Car Quotation - ${quotation.fullModelName}',
       ),
     );
   }
@@ -105,7 +105,7 @@ class ShareService {
   }
 
   String _buildShareText(CarQuotation quotation) {
-    return 'Quotation for ${quotation.carModel} (${quotation.color}) - '
+    return 'Quotation for ${quotation.fullModelName} (${quotation.color}) - '
         'Final Price: ${PdfGeneratorService.formatCurrency(quotation.finalPrice)}';
   }
 }
