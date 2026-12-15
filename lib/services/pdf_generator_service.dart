@@ -127,10 +127,23 @@ class PdfGeneratorService {
                   ...quotation.extraRows
                       .where((row) => row.label.trim().isNotEmpty)
                       .map(
-                        (row) => _buildLineItemRow(
-                          row.label.trim(),
-                          formatCurrency(row.amount),
-                        ),
+                        (row) {
+                          final formatted = row.isSubtraction && row.amount > 0
+                              ? '- ${formatCurrency(row.amount)}'
+                              : formatCurrency(row.amount);
+                          final bg = row.rowColor != null
+                              ? PdfColor(
+                                  ((row.rowColor! >> 16) & 0xFF) / 255.0,
+                                  ((row.rowColor! >> 8) & 0xFF) / 255.0,
+                                  (row.rowColor! & 0xFF) / 255.0,
+                                )
+                              : null;
+                          return _buildLineItemRow(
+                            row.label.trim(),
+                            formatted,
+                            backgroundColor: bg,
+                          );
+                        },
                       ),
                   _buildHighlightRow(
                     'On-Road Price',
@@ -212,8 +225,15 @@ class PdfGeneratorService {
     );
   }
 
-  pw.TableRow _buildLineItemRow(String label, String value) {
+  pw.TableRow _buildLineItemRow(
+    String label,
+    String value, {
+    PdfColor? backgroundColor,
+  }) {
     return pw.TableRow(
+      decoration: backgroundColor != null
+          ? pw.BoxDecoration(color: backgroundColor)
+          : null,
       children: [
         pw.Padding(
           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),

@@ -171,7 +171,7 @@ class QuotationRepository {
     final prefs = await SharedPreferences.getInstance();
     final sanitized = rows
         .where((r) => r.label.trim().isNotEmpty)
-        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .map((r) => r.copyWith(label: r.label.trim()))
         .toList();
     final encoded = jsonEncode(sanitized.map((r) => r.toMap()).toList());
     await prefs.setString(_prefsSavedFormatKey, encoded);

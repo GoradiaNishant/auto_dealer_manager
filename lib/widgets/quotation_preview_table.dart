@@ -95,7 +95,15 @@ class QuotationPreviewTable extends StatelessWidget {
           ),
           ...extraRows
               .where((row) => row.label.trim().isNotEmpty)
-              .map((row) => _buildItemRow(row.label.trim(), row.amount)),
+              .map(
+                (row) => _buildItemRow(
+                  row.label.trim(),
+                  row.amount,
+                  backgroundColor:
+                      row.rowColor != null ? Color(row.rowColor!) : null,
+                  prefix: row.isSubtraction && row.amount > 0 ? '- ' : '',
+                ),
+              ),
           _buildHighlightRow(
             label: 'On-Road Price',
             amount: onRoadPrice,
@@ -164,8 +172,16 @@ class QuotationPreviewTable extends StatelessWidget {
     );
   }
 
-  TableRow _buildItemRow(String label, double amount) {
+  TableRow _buildItemRow(
+    String label,
+    double amount, {
+    Color? backgroundColor,
+    String prefix = '',
+  }) {
     return TableRow(
+      decoration: backgroundColor != null
+          ? BoxDecoration(color: backgroundColor)
+          : null,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -180,7 +196,7 @@ class QuotationPreviewTable extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           child: Text(
-            PdfGeneratorService.formatCurrency(amount),
+            '$prefix${PdfGeneratorService.formatCurrency(amount)}',
             textAlign: TextAlign.right,
             style: const TextStyle(
               color: Colors.black,

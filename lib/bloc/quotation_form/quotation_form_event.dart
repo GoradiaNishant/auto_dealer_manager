@@ -105,15 +105,20 @@ class QuotationExtraRowAdded extends QuotationFormEvent {
   const QuotationExtraRowAdded({
     required this.label,
     this.amount = 0,
+    this.isSubtraction = false,
+    this.rowColor,
     this.saveToFormat = true,
   });
 
   final String label;
   final double amount;
+  final bool isSubtraction;
+  final int? rowColor;
   final bool saveToFormat;
 
   @override
-  List<Object?> get props => [label, amount, saveToFormat];
+  List<Object?> get props =>
+      [label, amount, isSubtraction, rowColor, saveToFormat];
 }
 
 class QuotationExtraRowUpdated extends QuotationFormEvent {
@@ -121,14 +126,27 @@ class QuotationExtraRowUpdated extends QuotationFormEvent {
     required this.index,
     required this.label,
     required this.amountRaw,
+    this.isSubtraction,
+    this.rowColor,
+    this.clearRowColor = false,
   });
 
   final int index;
   final String label;
   final String amountRaw;
+  final bool? isSubtraction;
+  final int? rowColor;
+  final bool clearRowColor;
 
   @override
-  List<Object?> get props => [index, label, amountRaw];
+  List<Object?> get props => [
+        index,
+        label,
+        amountRaw,
+        isSubtraction,
+        rowColor,
+        clearRowColor,
+      ];
 }
 
 class QuotationExtraRowRemoved extends QuotationFormEvent {

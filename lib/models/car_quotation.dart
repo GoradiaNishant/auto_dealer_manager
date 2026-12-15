@@ -6,24 +6,37 @@ class QuotationExtraRow extends Equatable {
   const QuotationExtraRow({
     required this.label,
     this.amount = 0,
+    this.isSubtraction = false,
+    this.rowColor,
   });
 
   final String label;
   final double amount;
+  final bool isSubtraction;
+  final int? rowColor;
+
+  double get signedAmount => isSubtraction ? -amount : amount;
 
   QuotationExtraRow copyWith({
     String? label,
     double? amount,
+    bool? isSubtraction,
+    int? rowColor,
+    bool clearRowColor = false,
   }) {
     return QuotationExtraRow(
       label: label ?? this.label,
       amount: amount ?? this.amount,
+      isSubtraction: isSubtraction ?? this.isSubtraction,
+      rowColor: clearRowColor ? null : (rowColor ?? this.rowColor),
     );
   }
 
   Map<String, dynamic> toMap() => {
         'label': label,
         'amount': amount,
+        'is_subtraction': isSubtraction,
+        if (rowColor != null) 'row_color': rowColor,
       };
 
   factory QuotationExtraRow.fromMap(Map<String, dynamic> map) {
@@ -31,14 +44,24 @@ class QuotationExtraRow extends Equatable {
     final parsed = rawAmount is num
         ? rawAmount.toDouble()
         : double.tryParse(rawAmount?.toString() ?? '') ?? 0.0;
+    final rawSub = map['is_subtraction'];
+    final isSub = rawSub is bool
+        ? rawSub
+        : (rawSub is num ? rawSub != 0 : rawSub?.toString() == 'true');
+    final rawColor = map['row_color'];
+    final parsedColor = rawColor is int
+        ? rawColor
+        : int.tryParse(rawColor?.toString() ?? '');
     return QuotationExtraRow(
       label: (map['label'] ?? '').toString(),
       amount: parsed,
+      isSubtraction: isSub,
+      rowColor: parsedColor,
     );
   }
 
   @override
-  List<Object?> get props => [label, amount];
+  List<Object?> get props => [label, amount, isSubtraction, rowColor];
 }
 
 class CarQuotation extends Equatable {
@@ -85,19 +108,20 @@ class CarQuotation extends Equatable {
   double get tcsAmount => exShowroom * (tcsPercentage / 100);
 
   double get extraRowsTotal =>
-      extraRows.fold(0.0, (sum, row) => sum + row.amount);
+      extraRows.fold(0.0, (sum, row) => sum + row.signedAmount);
 
-  double get onRoadPrice =>
-      exShowroom +
-      insurance +
-      rto +
-      mTax +
-      accessories +
-      sot +
-      extendedWarranty +
-      fastag +
-      tcsAmount +
-      extraRowsTotal;
+  double get onRoadPrice => (exShowroom +
+          insurance +
+          rto +
+          mTax +
+          accessories +
+          sot +
+          extendedWarranty +
+          fastag +
+          tcsAmount +
+          extraRowsTotal)
+      .clamp(0.0, double.infinity)
+      .toDouble();
 
   double get finalPrice =>
       (onRoadPrice - discount).clamp(0.0, double.infinity).toDouble();

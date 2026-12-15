@@ -294,29 +294,60 @@ void main() {
             fastag: 850,
             tcsPercentage: 1,
             extraRows: const [
-              QuotationExtraRow(label: 'HSRP Charges', amount: 1500),
+              QuotationExtraRow(
+                label: 'HSRP Charges',
+                amount: 1500,
+                isSubtraction: false,
+                rowColor: 0xFFFFF59D,
+              ),
+              QuotationExtraRow(
+                label: 'Exchange Bonus',
+                amount: 20000,
+                isSubtraction: true,
+                rowColor: 0xFFC8E6C9,
+              ),
             ],
             createdAt: DateTime(2026, 12, 12, 10, 0),
           ),
         );
 
-        expect(savedQuote.onRoadPrice.round(), 2307331 + 1500);
+        expect(savedQuote.onRoadPrice.round(), 2307331 + 1500 - 20000);
 
         final loadedQuotes = await quoteRepo.getAllQuotations();
         expect(loadedQuotes.length, 1);
         expect(loadedQuotes.first.carModel, 'New Creta');
         expect(loadedQuotes.first.variant, '1.5 King AT');
         expect(loadedQuotes.first.fastag, 850);
-        expect(loadedQuotes.first.extraRows.length, 1);
+        expect(loadedQuotes.first.extraRows.length, 2);
         expect(loadedQuotes.first.extraRows.first.label, 'HSRP Charges');
         expect(loadedQuotes.first.extraRows.first.amount, 1500);
+        expect(loadedQuotes.first.extraRows.first.isSubtraction, isFalse);
+        expect(loadedQuotes.first.extraRows.first.rowColor, 0xFFFFF59D);
+        expect(loadedQuotes.first.extraRows[1].label, 'Exchange Bonus');
+        expect(loadedQuotes.first.extraRows[1].amount, 20000);
+        expect(loadedQuotes.first.extraRows[1].isSubtraction, isTrue);
+        expect(loadedQuotes.first.extraRows[1].rowColor, 0xFFC8E6C9);
 
         await quoteRepo.saveTableFormat(const [
-          QuotationExtraRow(label: 'HSRP Charges', amount: 1500),
+          QuotationExtraRow(
+            label: 'HSRP Charges',
+            amount: 1500,
+            isSubtraction: false,
+            rowColor: 0xFFFFF59D,
+          ),
+          QuotationExtraRow(
+            label: 'Exchange Bonus',
+            amount: 20000,
+            isSubtraction: true,
+            rowColor: 0xFFC8E6C9,
+          ),
         ]);
         final loadedFormat = await quoteRepo.getSavedTableFormat();
-        expect(loadedFormat.length, 1);
+        expect(loadedFormat.length, 2);
         expect(loadedFormat.first.label, 'HSRP Charges');
+        expect(loadedFormat.first.rowColor, 0xFFFFF59D);
+        expect(loadedFormat[1].isSubtraction, isTrue);
+        expect(loadedFormat[1].rowColor, 0xFFC8E6C9);
 
         await priceRepo.upsertPriceListItems([
           const PriceListItem(

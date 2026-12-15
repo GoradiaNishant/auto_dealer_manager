@@ -201,6 +201,29 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     }
   }
 
+  Future<int?> _pickRowColor(BuildContext context, int? currentColor) {
+    return showDialog<int?>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          title: const Text('Select Row Color'),
+          content: _RowColorPalette(
+            selectedColor: currentColor,
+            onSelected: (colorVal) {
+              Navigator.of(dialogCtx).pop(colorVal ?? -1);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _openHistory() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -647,61 +670,162 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       if (state.extraRows.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         for (var i = 0; i < state.extraRows.length; i++) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: TextField(
-                                  controller: _extraLabelCtrls[i],
-                                  focusNode: _extraLabelFocusNodes[i],
-                                  textInputAction: TextInputAction.next,
-                                  textCapitalization: TextCapitalization.words,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Row Label',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                  onChanged: (label) => bloc.add(
-                                    QuotationExtraRowUpdated(
-                                      index: i,
-                                      label: label,
-                                      amountRaw: _extraAmountCtrls[i].text,
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: state.extraRows[i].rowColor != null
+                                  ? Color(state.extraRows[i].rowColor!)
+                                      .withValues(alpha: 0.45)
+                                  : theme.colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: TextField(
+                                        controller: _extraLabelCtrls[i],
+                                        focusNode: _extraLabelFocusNodes[i],
+                                        textInputAction: TextInputAction.next,
+                                        textCapitalization:
+                                            TextCapitalization.words,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Row Label',
+                                          border: OutlineInputBorder(),
+                                          isDense: true,
+                                          fillColor: Colors.white,
+                                          filled: true,
+                                        ),
+                                        onChanged: (label) => bloc.add(
+                                          QuotationExtraRowUpdated(
+                                            index: i,
+                                            label: label,
+                                            amountRaw: _extraAmountCtrls[i].text,
+                                          ),
+                                        ),
+                                        onSubmitted: (_) =>
+                                            _extraAmountFocusNodes[i]
+                                                .requestFocus(),
+                                      ),
                                     ),
-                                  ),
-                                  onSubmitted: (_) =>
-                                      _extraAmountFocusNodes[i].requestFocus(),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 2,
-                                child: _AmountField(
-                                  controller: _extraAmountCtrls[i],
-                                  focusNode: _extraAmountFocusNodes[i],
-                                  nextFocusNode:
-                                      i + 1 < _extraLabelFocusNodes.length
-                                      ? _extraLabelFocusNodes[i + 1]
-                                      : _discountFocus,
-                                  label: 'Amount',
-                                  onChanged: (amt) => bloc.add(
-                                    QuotationExtraRowUpdated(
-                                      index: i,
-                                      label: _extraLabelCtrls[i].text,
-                                      amountRaw: amt,
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _AmountField(
+                                        controller: _extraAmountCtrls[i],
+                                        focusNode: _extraAmountFocusNodes[i],
+                                        nextFocusNode:
+                                            i + 1 < _extraLabelFocusNodes.length
+                                            ? _extraLabelFocusNodes[i + 1]
+                                            : _discountFocus,
+                                        label: 'Amount',
+                                        onChanged: (amt) => bloc.add(
+                                          QuotationExtraRowUpdated(
+                                            index: i,
+                                            label: _extraLabelCtrls[i].text,
+                                            amountRaw: amt,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove Row',
-                                onPressed: () =>
-                                    bloc.add(QuotationExtraRowRemoved(i)),
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  color: theme.colorScheme.error,
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    ActionChip(
+                                      visualDensity: VisualDensity.compact,
+                                      avatar: Icon(
+                                        state.extraRows[i].isSubtraction
+                                            ? Icons.remove_circle_outline
+                                            : Icons.add_circle_outline,
+                                        size: 16,
+                                        color: state.extraRows[i].isSubtraction
+                                            ? const Color(0xFFC5221F)
+                                            : const Color(0xFF137333),
+                                      ),
+                                      label: Text(
+                                        state.extraRows[i].isSubtraction
+                                            ? 'Subtract (-)'
+                                            : 'Add (+)',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: state.extraRows[i].isSubtraction
+                                              ? const Color(0xFFC5221F)
+                                              : const Color(0xFF137333),
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        bloc.add(
+                                          QuotationExtraRowUpdated(
+                                            index: i,
+                                            label: _extraLabelCtrls[i].text,
+                                            amountRaw: _extraAmountCtrls[i].text,
+                                            isSubtraction:
+                                                !state.extraRows[i].isSubtraction,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ActionChip(
+                                      visualDensity: VisualDensity.compact,
+                                      avatar: Container(
+                                        width: 14,
+                                        height: 14,
+                                        decoration: BoxDecoration(
+                                          color: Color(
+                                            state.extraRows[i].rowColor ??
+                                                0xFFFFFFFF,
+                                          ),
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.black54,
+                                          ),
+                                        ),
+                                      ),
+                                      label: const Text(
+                                        'Row Color',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                      onPressed: () async {
+                                        final chosen = await _pickRowColor(
+                                          context,
+                                          state.extraRows[i].rowColor,
+                                        );
+                                        if (chosen == null) return;
+                                        bloc.add(
+                                          QuotationExtraRowUpdated(
+                                            index: i,
+                                            label: _extraLabelCtrls[i].text,
+                                            amountRaw: _extraAmountCtrls[i].text,
+                                            rowColor: chosen == -1 ? null : chosen,
+                                            clearRowColor: chosen == -1,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    const Spacer(),
+                                    IconButton(
+                                      tooltip: 'Remove Row',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () =>
+                                          bloc.add(QuotationExtraRowRemoved(i)),
+                                      icon: Icon(
+                                        Icons.delete_outline,
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 8),
                         ],
@@ -918,6 +1042,68 @@ class _AmountField extends StatelessWidget {
   }
 }
 
+const List<({int? colorValue, String name})> _kRowColorOptions = [
+  (colorValue: null, name: 'White'),
+  (colorValue: 0xFFFFF59D, name: 'Yellow'),
+  (colorValue: 0xFFC8E6C9, name: 'Green'),
+  (colorValue: 0xFFBBDEFB, name: 'Blue'),
+  (colorValue: 0xFFFFE0B2, name: 'Amber'),
+  (colorValue: 0xFFFFCDD2, name: 'Rose'),
+  (colorValue: 0xFFE1BEE7, name: 'Purple'),
+  (colorValue: 0xFFECEFF1, name: 'Grey'),
+];
+
+class _RowColorPalette extends StatelessWidget {
+  const _RowColorPalette({
+    required this.selectedColor,
+    required this.onSelected,
+  });
+
+  final int? selectedColor;
+  final ValueChanged<int?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: _kRowColorOptions.map((option) {
+        final isSelected = option.colorValue == selectedColor;
+        final bg = Color(option.colorValue ?? 0xFFFFFFFF);
+        return InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => onSelected(option.colorValue),
+          child: Tooltip(
+            message: option.name,
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: bg,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : Colors.black38,
+                  width: isSelected ? 2.5 : 1,
+                ),
+              ),
+              child: isSelected
+                  ? Icon(
+                      Icons.check,
+                      size: 16,
+                      color: theme.colorScheme.primary,
+                    )
+                  : null,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
 class _AddExtraRowDialog extends StatefulWidget {
   const _AddExtraRowDialog();
 
@@ -928,6 +1114,8 @@ class _AddExtraRowDialog extends StatefulWidget {
 class _AddExtraRowDialogState extends State<_AddExtraRowDialog> {
   final _labelCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
+  bool _isSubtraction = false;
+  int? _rowColor;
   bool _saveToFormat = true;
 
   @override
@@ -946,6 +1134,8 @@ class _AddExtraRowDialogState extends State<_AddExtraRowDialog> {
       QuotationExtraRowAdded(
         label: label,
         amount: parsedAmount,
+        isSubtraction: _isSubtraction,
+        rowColor: _rowColor,
         saveToFormat: _saveToFormat,
       ),
     );
@@ -955,53 +1145,91 @@ class _AddExtraRowDialogState extends State<_AddExtraRowDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Add Quotation Row'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _labelCtrl,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Row Label *',
-              hintText: 'e.g., Handling Charges / HSRP',
-              border: OutlineInputBorder(),
-              isDense: true,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _labelCtrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Row Label *',
+                hintText: 'e.g., Handling Charges / Exchange Bonus',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountCtrl,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-            ],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
-              labelText: 'Amount',
-              prefixText: 'Rs. ',
-              border: OutlineInputBorder(),
-              isDense: true,
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amountCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              decoration: const InputDecoration(
+                labelText: 'Amount',
+                prefixText: 'Rs. ',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _saveToFormat,
-            title: const Text(
-              'Maintain this row in saved table format',
-              style: TextStyle(fontSize: 13),
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: Icon(Icons.add, size: 16),
+                  label: Text('Add (+)'),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: Icon(Icons.remove, size: 16),
+                  label: Text('Subtract (-)'),
+                ),
+              ],
+              selected: {_isSubtraction},
+              onSelectionChanged: (sel) {
+                setState(() {
+                  _isSubtraction = sel.first;
+                });
+              },
             ),
-            onChanged: (v) {
-              setState(() {
-                _saveToFormat = v ?? true;
-              });
-            },
-          ),
-        ],
+            const SizedBox(height: 12),
+            const Text(
+              'Row Color',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            _RowColorPalette(
+              selectedColor: _rowColor,
+              onSelected: (c) {
+                setState(() {
+                  _rowColor = c;
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _saveToFormat,
+              title: const Text(
+                'Maintain this row in saved table format',
+                style: TextStyle(fontSize: 13),
+              ),
+              onChanged: (v) {
+                setState(() {
+                  _saveToFormat = v ?? true;
+                });
+              },
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(

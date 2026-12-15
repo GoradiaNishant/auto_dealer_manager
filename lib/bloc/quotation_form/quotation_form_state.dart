@@ -61,19 +61,20 @@ class QuotationFormState extends Equatable {
   double get tcsAmount => exShowroom * (tcsPercentage / 100);
 
   double get extraRowsTotal =>
-      extraRows.fold(0.0, (sum, row) => sum + row.amount);
+      extraRows.fold(0.0, (sum, row) => sum + row.signedAmount);
 
-  double get onRoadPrice =>
-      exShowroom +
-      insurance +
-      rto +
-      mTax +
-      accessories +
-      sot +
-      extendedWarranty +
-      fastag +
-      tcsAmount +
-      extraRowsTotal;
+  double get onRoadPrice => (exShowroom +
+          insurance +
+          rto +
+          mTax +
+          accessories +
+          sot +
+          extendedWarranty +
+          fastag +
+          tcsAmount +
+          extraRowsTotal)
+      .clamp(0.0, double.infinity)
+      .toDouble();
 
   double get finalPrice =>
       (onRoadPrice - discount).clamp(0.0, double.infinity).toDouble();
@@ -81,7 +82,7 @@ class QuotationFormState extends Equatable {
   bool get isFormatModified {
     final cleaned = extraRows
         .where((r) => r.label.trim().isNotEmpty)
-        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .map((r) => r.copyWith(label: r.label.trim()))
         .toList();
     if (cleaned.length != savedFormatRows.length) return true;
     for (var i = 0; i < cleaned.length; i++) {
@@ -93,7 +94,7 @@ class QuotationFormState extends Equatable {
   CarQuotation toQuotation({DateTime? createdAt}) {
     final cleanedRows = extraRows
         .where((r) => r.label.trim().isNotEmpty)
-        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .map((r) => r.copyWith(label: r.label.trim()))
         .toList();
     return CarQuotation(
       id: editingId,

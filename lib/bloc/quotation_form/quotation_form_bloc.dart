@@ -213,7 +213,12 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
     if (label.isEmpty) return;
     final updatedRows = [
       ...state.extraRows,
-      QuotationExtraRow(label: label, amount: event.amount),
+      QuotationExtraRow(
+        label: label,
+        amount: event.amount,
+        isSubtraction: event.isSubtraction,
+        rowColor: event.rowColor,
+      ),
     ];
 
     var savedFormat = state.savedFormatRows;
@@ -221,7 +226,7 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
     if (event.saveToFormat) {
       savedFormat = updatedRows
           .where((r) => r.label.trim().isNotEmpty)
-          .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+          .map((r) => r.copyWith(label: r.label.trim()))
           .toList();
       await _quotationRepository.saveTableFormat(savedFormat);
       msg = 'Added "$label" & saved table format.';
@@ -242,10 +247,14 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
     Emitter<QuotationFormState> emit,
   ) {
     if (event.index < 0 || event.index >= state.extraRows.length) return;
+    final existing = state.extraRows[event.index];
     final updated = List<QuotationExtraRow>.of(state.extraRows);
-    updated[event.index] = QuotationExtraRow(
+    updated[event.index] = existing.copyWith(
       label: event.label,
       amount: _parseAmount(event.amountRaw),
+      isSubtraction: event.isSubtraction,
+      rowColor: event.rowColor,
+      clearRowColor: event.clearRowColor,
     );
     emit(state.copyWith(
       extraRows: updated,
@@ -275,7 +284,7 @@ class QuotationFormBloc extends Bloc<QuotationFormEvent, QuotationFormState> {
   ) async {
     final sanitized = state.extraRows
         .where((r) => r.label.trim().isNotEmpty)
-        .map((r) => QuotationExtraRow(label: r.label.trim(), amount: r.amount))
+        .map((r) => r.copyWith(label: r.label.trim()))
         .toList();
     await _quotationRepository.saveTableFormat(sanitized);
     emit(state.copyWith(

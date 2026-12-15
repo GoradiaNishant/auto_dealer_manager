@@ -291,7 +291,7 @@ void main() {
   );
 
   testWidgets(
-    'Adding a custom row updates table preview and persists across Reset when saved to format',
+    'Adding a custom row supports add/subtract toggle, row color, and persists across Reset',
     (WidgetTester tester) async {
       await tester.pumpWidget(
         AutoDealerManagerApp(
@@ -309,21 +309,36 @@ void main() {
 
       await tester.enterText(
         find.widgetWithText(TextField, 'Row Label *'),
-        'HSRP Charges',
+        'Exchange Bonus',
       );
       await tester.enterText(
         find.widgetWithText(TextField, 'Amount'),
-        '1500',
+        '15000',
       );
+      await tester.tap(find.text('Subtract (-)'));
+      await tester.tap(find.byTooltip('Yellow'));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.widgetWithText(FilledButton, 'Add Row'));
       await tester.pumpAndSettle();
 
-      expect(find.text('HSRP Charges'), findsWidgets);
+      expect(find.text('Exchange Bonus'), findsWidgets);
+      expect(find.text('- Rs. 15,000'), findsWidgets);
+      expect(find.text('Subtract (-)'), findsOneWidget);
 
       await tester.tap(find.byTooltip('New / Reset Form'));
       await tester.pumpAndSettle();
 
-      expect(find.text('HSRP Charges'), findsWidgets);
+      expect(find.text('Exchange Bonus'), findsWidgets);
+      expect(find.text('- Rs. 15,000'), findsWidgets);
+
+      // Flip inline from Subtract (-) to Add (+)
+      await tester.ensureVisible(find.text('Subtract (-)'));
+      await tester.tap(find.text('Subtract (-)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add (+)'), findsOneWidget);
+      expect(find.text('- Rs. 15,000'), findsNothing);
     },
   );
 }
