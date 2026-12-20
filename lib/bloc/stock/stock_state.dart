@@ -38,6 +38,9 @@ class StockLoaded extends StockState {
     this.searchQuery = '',
     this.selectedStatus,
     this.selectedLocation,
+    this.isFirebaseSynced = false,
+    this.isSyncingToFirebase = false,
+    this.firebaseSyncError,
   });
 
   final List<ModelGroup> models;
@@ -55,6 +58,9 @@ class StockLoaded extends StockState {
   final String searchQuery;
   final String? selectedStatus;
   final String? selectedLocation;
+  final bool isFirebaseSynced;
+  final bool isSyncingToFirebase;
+  final String? firebaseSyncError;
 
   bool get hasActiveFilters =>
       searchQuery.isNotEmpty ||
@@ -78,6 +84,9 @@ class StockLoaded extends StockState {
         searchQuery,
         selectedStatus,
         selectedLocation,
+        isFirebaseSynced,
+        isSyncingToFirebase,
+        firebaseSyncError,
       ];
 }
 

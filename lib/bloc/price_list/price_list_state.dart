@@ -7,6 +7,8 @@ class PriceListState extends Equatable {
     this.items = const [],
     this.lastUpdated,
     this.isLoading = false,
+    this.isFirebaseSynced = false,
+    this.isSyncingToFirebase = false,
     this.statusMessage,
     this.errorMessage,
   });
@@ -14,6 +16,8 @@ class PriceListState extends Equatable {
   final List<PriceListItem> items;
   final DateTime? lastUpdated;
   final bool isLoading;
+  final bool isFirebaseSynced;
+  final bool isSyncingToFirebase;
   final String? statusMessage;
   final String? errorMessage;
 
@@ -27,6 +31,8 @@ class PriceListState extends Equatable {
     DateTime? lastUpdated,
     bool clearLastUpdated = false,
     bool? isLoading,
+    bool? isFirebaseSynced,
+    bool? isSyncingToFirebase,
     String? statusMessage,
     bool clearStatusMessage = false,
     String? errorMessage,
@@ -36,6 +42,8 @@ class PriceListState extends Equatable {
       items: items ?? this.items,
       lastUpdated: clearLastUpdated ? null : (lastUpdated ?? this.lastUpdated),
       isLoading: isLoading ?? this.isLoading,
+      isFirebaseSynced: isFirebaseSynced ?? this.isFirebaseSynced,
+      isSyncingToFirebase: isSyncingToFirebase ?? this.isSyncingToFirebase,
       statusMessage:
           clearStatusMessage ? null : (statusMessage ?? this.statusMessage),
       errorMessage:
@@ -48,6 +56,8 @@ class PriceListState extends Equatable {
         items,
         lastUpdated,
         isLoading,
+        isFirebaseSynced,
+        isSyncingToFirebase,
         statusMessage,
         errorMessage,
       ];

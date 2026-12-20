@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../models/stock_hierarchy.dart';
@@ -17,6 +19,8 @@ class StockBloc extends Bloc<StockEvent, StockState> {
             StockExcelScannerService(pdfParserService: pdfParserService),
         super(const StockInitial()) {
     on<LoadStockFromDbEvent>(_onLoadFromDb);
+    on<SyncStockWithFirebaseEvent>(_onSyncWithFirebase);
+    on<PushStockToFirebaseEvent>(_onPushToFirebase);
     on<UploadStockFileEvent>(_onUploadFile);
     on<SearchStockEvent>(_onSearchStock);
     on<FilterStockByStatusEvent>(_onFilterByStatus);
@@ -39,7 +43,18 @@ class StockBloc extends Bloc<StockEvent, StockState> {
   String? _selectedStatus;
   String? _selectedLocation;
   bool _isUploading = false;
+  bool _isFirebaseSynced = false;
+  bool _isSyncingToFirebase = false;
+  String? _firebaseSyncError;
   int _buildSeq = 0;
+  StreamSubscription<String?>? _firebaseWatchSub;
+  String? _lastSeenRemoteRevision;
+
+  @override
+  Future<void> close() async {
+    await _firebaseWatchSub?.cancel();
+    return super.close();
+  }
 
   Future<void> _onLoadFromDb(
     LoadStockFromDbEvent event,
@@ -56,9 +71,52 @@ class StockBloc extends Bloc<StockEvent, StockState> {
         sourceLabel: sourceLabel ?? 'Excel scanned',
       );
       emit(await _buildLoadedStateAsync());
+
+      if (_stockRepository.isFirebaseEnabled) {
+        add(const SyncStockWithFirebaseEvent());
+      }
     } catch (error) {
       emit(StockError('Failed to load stock from database: $error'));
     }
+  }
+
+  void _ensureFirebaseWatch() {
+    if (_firebaseWatchSub != null || !_stockRepository.isFirebaseEnabled) {
+      return;
+    }
+    _firebaseWatchSub = _stockRepository.watchFirebaseRevisions().listen(
+      (revision) {
+        if (revision == null) return;
+        if (_lastSeenRemoteRevision == null) {
+          _lastSeenRemoteRevision = revision;
+          return;
+        }
+        if (revision != _lastSeenRemoteRevision && !_isUploading) {
+          _lastSeenRemoteRevision = revision;
+          add(const SyncStockWithFirebaseEvent());
+        }
+      },
+      onError: (Object _, StackTrace _) {},
+    );
+  }
+
+  Future<void> _onSyncWithFirebase(
+    SyncStockWithFirebaseEvent event,
+    Emitter<StockState> emit,
+  ) async {
+    if (!_stockRepository.isFirebaseEnabled) return;
+    final sync = await _stockRepository.syncStockFromFirebase();
+    _isFirebaseSynced = sync.syncedFromCloud;
+    _firebaseSyncError = sync.syncError;
+    if (sync.syncedFromCloud) {
+      await _setFullDataset(
+        sync.items,
+        lastUpdated: sync.lastUpdated,
+        sourceLabel: sync.sourceLabel,
+      );
+    }
+    emit(await _buildLoadedStateAsync());
+    _ensureFirebaseWatch();
   }
 
   Future<void> _onUploadFile(
@@ -77,25 +135,97 @@ class StockBloc extends Bloc<StockEvent, StockState> {
       }
 
       final now = DateTime.now();
-      await _stockRepository.replaceStock(
-        outcome.items,
-        now,
-        sourceLabel: outcome.sourceLabel,
-      );
+      if (_stockRepository.isFirebaseEnabled) {
+        await _stockRepository.saveStockLocally(
+          outcome.items,
+          now,
+          sourceLabel: outcome.sourceLabel,
+        );
+      } else {
+        await _stockRepository.replaceStock(
+          outcome.items,
+          now,
+          sourceLabel: outcome.sourceLabel,
+        );
+      }
+      _isFirebaseSynced = false;
+      _firebaseSyncError = null;
       await _setFullDataset(
         outcome.items,
         lastUpdated: now,
         sourceLabel: outcome.sourceLabel,
       );
+      // Show scanned stock immediately before syncing to Cloud Firestore.
+      _isFirebaseSynced = false;
+      _firebaseSyncError = null;
+      _isSyncingToFirebase = _stockRepository.isFirebaseEnabled;
       emit(await _buildLoadedStateAsync());
+
+      if (_stockRepository.isFirebaseEnabled) {
+        final synced = await _stockRepository.pushStockToFirebase(
+          outcome.items,
+          now,
+          sourceLabel: outcome.sourceLabel,
+        );
+        _isSyncingToFirebase = false;
+        _isFirebaseSynced = synced;
+        _firebaseSyncError = _stockRepository.lastSyncError;
+        if (_isFirebaseSynced) {
+          _lastSeenRemoteRevision =
+              '${now.toIso8601String()}_${outcome.items.length}';
+        }
+        emit(await _buildLoadedStateAsync());
+        _ensureFirebaseWatch();
+      }
     } on StockExcelScanException catch (error) {
+      _isSyncingToFirebase = false;
       emit(StockError(error.message));
     } on StockPdfParseException catch (error) {
+      _isSyncingToFirebase = false;
       emit(StockError(error.message));
     } catch (error) {
+      _isSyncingToFirebase = false;
       emit(StockError('Unexpected error while scanning stock file: $error'));
     } finally {
       _isUploading = false;
+      _isSyncingToFirebase = false;
+    }
+  }
+
+  Future<void> _onPushToFirebase(
+    PushStockToFirebaseEvent event,
+    Emitter<StockState> emit,
+  ) async {
+    if (!_stockRepository.isFirebaseEnabled || _isUploading) return;
+    if (_allItems.isEmpty) {
+      await _onSyncWithFirebase(const SyncStockWithFirebaseEvent(), emit);
+      return;
+    }
+
+    _isUploading = true;
+    _isSyncingToFirebase = true;
+    _firebaseSyncError = null;
+    emit(await _buildLoadedStateAsync());
+    try {
+      final pushTime = _lastUpdated ?? DateTime.now();
+      final synced = await _stockRepository.pushStockToFirebase(
+        _allItems,
+        pushTime,
+        sourceLabel: _sourceLabel,
+      );
+      _isSyncingToFirebase = false;
+      _isFirebaseSynced = synced;
+      _firebaseSyncError = _stockRepository.lastSyncError;
+      if (_isFirebaseSynced) {
+        _lastUpdated = pushTime;
+        _lastSeenRemoteRevision =
+            '${pushTime.toIso8601String()}_${_allItems.length}';
+      }
+      emit(await _buildLoadedStateAsync());
+      _ensureFirebaseWatch();
+    } finally {
+      _isUploading = false;
+      _isSyncingToFirebase = false;
     }
   }
 
@@ -140,9 +270,12 @@ class StockBloc extends Bloc<StockEvent, StockState> {
     ClearStockEvent event,
     Emitter<StockState> emit,
   ) async {
+    _isUploading = true;
     emit(const StockLoading('Clearing stock...'));
     try {
       await _stockRepository.clearStock();
+      _isFirebaseSynced = _stockRepository.lastSyncedToCloud;
+      _firebaseSyncError = _stockRepository.lastSyncError;
       await _setFullDataset(
         const [],
         lastUpdated: null,
@@ -151,6 +284,8 @@ class StockBloc extends Bloc<StockEvent, StockState> {
       emit(await _buildLoadedStateAsync());
     } catch (error) {
       emit(StockError('Failed to clear stock: $error'));
+    } finally {
+      _isUploading = false;
     }
   }
 
@@ -242,6 +377,9 @@ class StockBloc extends Bloc<StockEvent, StockState> {
       searchQuery: query,
       selectedStatus: statusFilter,
       selectedLocation: locationFilter,
+      isFirebaseSynced: _isFirebaseSynced,
+      isSyncingToFirebase: _isSyncingToFirebase,
+      firebaseSyncError: _firebaseSyncError,
     );
   }
 }

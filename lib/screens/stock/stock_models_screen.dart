@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
+import '../../bloc/auth/auth_bloc.dart';
 import '../../bloc/price_list/price_list_bloc.dart';
 import '../../bloc/price_list/price_list_event.dart';
 import '../../bloc/price_list/price_list_state.dart';
@@ -13,6 +14,7 @@ import '../../models/stock_hierarchy.dart';
 import '../../models/stock_item.dart';
 import '../../services/pdf_generator_service.dart';
 import '../../services/price_matcher_service.dart';
+import '../../widgets/admin_auth_dialog.dart';
 import '../../widgets/stock_unit_detail_card.dart';
 
 class StockModelsScreen extends StatefulWidget {
@@ -86,6 +88,7 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
   int _cachedStockIdentity = -1;
   int _cachedPriceIdentity = -1;
   Map<String, PriceListItem> _cachedMappedPrices = const {};
+  String? _lastShownStockSyncError;
 
   Map<String, PriceListItem> _resolveMappedPrices(
     List<ModelGroup> models,
@@ -218,28 +221,70 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
     return nodes;
   }
 
+  Future<bool> _ensureVerifiedDatabaseAccess(BuildContext context) async {
+    final authState = context.read<AuthBloc>().state;
+    if (!authState.isAvailable) {
+      return true;
+    }
+    if (authState.canWriteDatabase) return true;
+    final unlocked = await showAdminAuthDialog(context);
+    return unlocked &&
+        context.mounted &&
+        context.read<AuthBloc>().state.canWriteDatabase;
+  }
+
+  Future<void> _onUploadStockPressed(BuildContext context) async {
+    if (!await _ensureVerifiedDatabaseAccess(context) || !context.mounted) {
+      return;
+    }
+    context.read<StockBloc>().add(const UploadStockFileEvent());
+  }
+
+  Future<void> _onUploadPriceListsPressed(BuildContext context) async {
+    if (!await _ensureVerifiedDatabaseAccess(context) || !context.mounted) {
+      return;
+    }
+    context.read<PriceListBloc>().add(const UploadPriceListFilesEvent());
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
+    final authState = context.watch<AuthBloc>().state;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Stock Inventory'),
         actions: [
+          if (authState.isAvailable)
+            IconButton(
+              tooltip: authState.canWriteDatabase
+                  ? 'Verified: ${authState.user!.email}'
+                  : (authState.isSignedInButUnverified
+                      ? 'Verify email (${authState.user!.email})'
+                      : 'Sign in to edit database'),
+              onPressed: () => showAdminAuthDialog(context),
+              icon: Icon(
+                authState.canWriteDatabase
+                    ? Icons.verified_user
+                    : (authState.isSignedInButUnverified
+                        ? Icons.mark_email_unread_outlined
+                        : Icons.lock_outline),
+                color: authState.canWriteDatabase
+                    ? const Color(0xFF137333)
+                    : (authState.isSignedInButUnverified
+                        ? const Color(0xFFB06000)
+                        : null),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: BlocBuilder<StockBloc, StockState>(
               builder: (context, state) {
                 final isBusy = state is StockLoading;
                 return FilledButton.tonalIcon(
-                  onPressed: isBusy
-                      ? null
-                      : () {
-                          context
-                              .read<StockBloc>()
-                              .add(const UploadStockFileEvent());
-                        },
+                  onPressed: isBusy ? null : () => _onUploadStockPressed(context),
                   icon: const Icon(Icons.table_chart_outlined, size: 18),
                   label: const Text('Scan Excel'),
                 );
@@ -254,11 +299,7 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                   tooltip: 'Upload Price List Excel(s)',
                   onPressed: priceState.isLoading
                       ? null
-                      : () {
-                          context
-                              .read<PriceListBloc>()
-                              .add(const UploadPriceListFilesEvent());
-                        },
+                      : () => _onUploadPriceListsPressed(context),
                   icon: Badge(
                     isLabelVisible: priceState.items.isNotEmpty,
                     label: Text('${priceState.totalModels}'),
@@ -278,24 +319,47 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                     return const SizedBox(width: 8);
                   }
                   return PopupMenuButton<String>(
-                    onSelected: (value) {
+                    onSelected: (value) async {
                       if (value == 'collapse') {
                         _collapseAll();
-                      } else if (value == 'upload_prices') {
+                      } else if (value == 'sync_firebase') {
+                        context
+                            .read<StockBloc>()
+                            .add(const SyncStockWithFirebaseEvent());
                         context
                             .read<PriceListBloc>()
-                            .add(const UploadPriceListFilesEvent());
+                            .add(const SyncPriceListWithFirebaseEvent());
+                      } else if (value == 'upload_prices') {
+                        await _onUploadPriceListsPressed(context);
                       } else if (value == 'clear_prices') {
+                        if (!await _ensureVerifiedDatabaseAccess(context) ||
+                            !context.mounted) {
+                          return;
+                        }
                         context
                             .read<PriceListBloc>()
                             .add(const ClearPriceListEvent());
                       } else if (value == 'clear') {
+                        if (!await _ensureVerifiedDatabaseAccess(context) ||
+                            !context.mounted) {
+                          return;
+                        }
                         _searchController.clear();
                         _collapseAll();
                         context.read<StockBloc>().add(const ClearStockEvent());
                       }
                     },
                     itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'sync_firebase',
+                        child: Row(
+                          children: [
+                            Icon(Icons.cloud_sync_outlined, size: 18),
+                            SizedBox(width: 8),
+                            Text('Sync with Firebase'),
+                          ],
+                        ),
+                      ),
                       const PopupMenuItem(
                         value: 'upload_prices',
                         child: Row(
@@ -373,6 +437,21 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
               _searchController.text.isNotEmpty) {
             _searchController.clear();
           }
+          if (state is StockLoaded &&
+              state.firebaseSyncError != null &&
+              state.firebaseSyncError != _lastShownStockSyncError) {
+            _lastShownStockSyncError = state.firebaseSyncError;
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(state.firebaseSyncError!),
+                  backgroundColor: theme.colorScheme.error,
+                ),
+              );
+          } else if (state is StockLoaded && state.firebaseSyncError == null) {
+            _lastShownStockSyncError = null;
+          }
         },
         builder: (context, state) {
           if (state is StockInitial || state is StockLoading) {
@@ -427,11 +506,7 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                       alignment: WrapAlignment.center,
                       children: [
                         FilledButton.icon(
-                          onPressed: () {
-                            context
-                                .read<StockBloc>()
-                                .add(const UploadStockFileEvent());
-                          },
+                          onPressed: () => _onUploadStockPressed(context),
                           icon: const Icon(Icons.upload_file),
                           label: const Text('Scan Another File'),
                         ),
@@ -483,14 +558,25 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                     ),
                     const SizedBox(height: 20),
                     FilledButton.icon(
-                      onPressed: () {
-                        context
-                            .read<StockBloc>()
-                            .add(const UploadStockFileEvent());
-                      },
+                      onPressed: () => _onUploadStockPressed(context),
                       icon: const Icon(Icons.table_chart_outlined),
                       label: const Text('Scan Excel Workbook'),
                     ),
+                    if (loaded.firebaseSyncError != null) ...[
+                      const SizedBox(height: 16),
+                      _FirebaseSyncErrorBanner(
+                        errorMessage: loaded.firebaseSyncError!,
+                        onRetry: () async {
+                          if (!await _ensureVerifiedDatabaseAccess(context) ||
+                              !context.mounted) {
+                            return;
+                          }
+                          context
+                              .read<StockBloc>()
+                              .add(const SyncStockWithFirebaseEvent());
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -514,10 +600,25 @@ class _StockModelsScreenState extends State<StockModelsScreen> {
                   loaded: loaded,
                   priceState: priceState,
                   mappedVariantCount: mappedPrices.length,
-                  onUploadPriceLists: () {
-                    context
-                        .read<PriceListBloc>()
-                        .add(const UploadPriceListFilesEvent());
+                  onUploadPriceLists: () => _onUploadPriceListsPressed(context),
+                  onRetryFirebaseSync: () async {
+                    if (!await _ensureVerifiedDatabaseAccess(context) ||
+                        !context.mounted) {
+                      return;
+                    }
+                    final stockBloc = context.read<StockBloc>();
+                    final priceBloc = context.read<PriceListBloc>();
+                    if (loaded.allTotalUnits > 0) {
+                      stockBloc.add(const PushStockToFirebaseEvent());
+                    } else {
+                      stockBloc.add(const SyncStockWithFirebaseEvent());
+                    }
+                    if (priceState.items.isNotEmpty &&
+                        !priceState.isFirebaseSynced) {
+                      priceBloc.add(const PushPriceListToFirebaseEvent());
+                    } else if (priceState.items.isEmpty) {
+                      priceBloc.add(const SyncPriceListWithFirebaseEvent());
+                    }
                   },
                   dateFmt: dateFmt,
                   searchController: _searchController,
@@ -621,6 +722,7 @@ class _InventoryHeaderSection extends StatelessWidget {
     required this.priceState,
     required this.mappedVariantCount,
     required this.onUploadPriceLists,
+    required this.onRetryFirebaseSync,
     required this.dateFmt,
     required this.searchController,
     required this.onSearchChanged,
@@ -634,6 +736,7 @@ class _InventoryHeaderSection extends StatelessWidget {
   final PriceListState priceState;
   final int mappedVariantCount;
   final VoidCallback onUploadPriceLists;
+  final VoidCallback onRetryFirebaseSync;
   final DateFormat dateFmt;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -676,6 +779,86 @@ class _InventoryHeaderSection extends StatelessWidget {
                 ],
               ),
             ),
+            if (loaded.isSyncingToFirebase) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 11,
+                      height: 11,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Syncing...',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (loaded.isFirebaseSynced ||
+                loaded.firebaseSyncError != null) ...[
+              const SizedBox(width: 6),
+              Tooltip(
+                message: loaded.firebaseSyncError ?? 'Synced with Firebase',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: onRetryFirebaseSync,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: loaded.firebaseSyncError != null
+                          ? const Color(0xFFFCE8E6)
+                          : const Color(0xFFE6F4EA),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          loaded.firebaseSyncError != null
+                              ? Icons.cloud_off_outlined
+                              : Icons.cloud_done_outlined,
+                          size: 13,
+                          color: loaded.firebaseSyncError != null
+                              ? const Color(0xFFC5221F)
+                              : const Color(0xFF137333),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          loaded.firebaseSyncError != null
+                              ? 'Local Only'
+                              : 'Firebase',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: loaded.firebaseSyncError != null
+                                ? const Color(0xFFC5221F)
+                                : const Color(0xFF137333),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const Spacer(),
             if (loaded.lastUpdated != null)
               Text(
@@ -686,6 +869,13 @@ class _InventoryHeaderSection extends StatelessWidget {
               ),
           ],
         ),
+        if (loaded.firebaseSyncError != null) ...[
+          const SizedBox(height: 10),
+          _FirebaseSyncErrorBanner(
+            errorMessage: loaded.firebaseSyncError!,
+            onRetry: loaded.isSyncingToFirebase ? null : onRetryFirebaseSync,
+          ),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
@@ -714,6 +904,13 @@ class _InventoryHeaderSection extends StatelessWidget {
             ),
           ],
         ),
+        if (loaded.firebaseSyncError != null) ...[
+          const SizedBox(height: 10),
+          _FirebaseSyncErrorBanner(
+            errorMessage: loaded.firebaseSyncError!,
+            onRetry: loaded.isSyncingToFirebase ? null : onRetryFirebaseSync,
+          ),
+        ],
         const SizedBox(height: 12),
         _PriceListMappingCard(
           priceState: priceState,
@@ -1347,6 +1544,59 @@ class _StatusBreakdownRow extends StatelessWidget {
           ),
         );
       }).toList(),
+    );
+  }
+}
+
+class _FirebaseSyncErrorBanner extends StatelessWidget {
+  const _FirebaseSyncErrorBanner({
+    required this.errorMessage,
+    required this.onRetry,
+  });
+
+  final String errorMessage;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      color: theme.colorScheme.errorContainer,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: theme.colorScheme.error.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              Icons.cloud_off_outlined,
+              color: theme.colorScheme.onErrorContainer,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Firebase sync failed (saved locally): $errorMessage',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onErrorContainer,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              onPressed: onRetry,
+              child: const Text('Retry Sync'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

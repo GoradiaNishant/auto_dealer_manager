@@ -22,3 +22,11 @@ class ClearPriceListEvent extends PriceListEvent {
 class ClearPriceListBannerEvent extends PriceListEvent {
   const ClearPriceListBannerEvent();
 }
+
+class SyncPriceListWithFirebaseEvent extends PriceListEvent {
+  const SyncPriceListWithFirebaseEvent();
+}
+
+class PushPriceListToFirebaseEvent extends PriceListEvent {
+  const PushPriceListToFirebaseEvent();
+}

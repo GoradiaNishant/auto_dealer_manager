@@ -1,0 +1,275 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// This security rules file assumes the following Firestore data structures:
+//
+// 1. Collection: app_metadata
+//    Document IDs: 'stock_meta', 'price_list_meta'
+//    - stock_meta fields:
+//        - lastUpdatedIso: string (required, ISO-8601 date string, 19..64 chars)
+//        - sourceLabel: string (required, 0..300 chars)
+//        - totalUnits: int (required, >= 0, <= 1000000)
+//        - chunkCount: int (required, >= 0, <= 10000)
+//    - price_list_meta fields:
+//        - lastUpdatedIso: string (required, ISO-8601 date string, 19..64 chars)
+//        - totalVariants: int (required, >= 0, <= 1000000)
+//        - sheetCount: int (required, >= 0, <= 10000)
+//
+// 2. Collection: stock_chunks
+//    Document ID: 'chunk_0000', 'chunk_0001', ... (chunkId)
+//    Fields:
+//      - chunkIndex: int (required, >= 0, <= 10000)
+//      - items: list (required, <= 150 maps of StockItem rows)
+//        Each StockItem map may contain only:
+//          id (optional int >= 0 or null), serial_number, model, variant, color,
+//          cust_name, sc_name, tl_name, customer_location, stock_match_date,
+//          stock_match_ageing, status, stock_ageing, stock_location,
+//          new_trim, sheet_name (all strings, <= 1500 chars)
+//
+// 3. Collection: price_list_sheets
+//    Document ID: sanitized source file / model identifier (sheetId)
+//    Fields:
+//      - docId: string (required, must match sheetId, 1..300 chars)
+//      - sourceFile: string (required, 0..300 chars)
+//      - primaryModel: string (required, 0..200 chars)
+//      - models: list (required, <= 200 non-empty model strings, <= 200 chars each)
+//      - effectiveDate: string (required, 0..128 chars)
+//      - updatedAtIso: string (required, ISO-8601 date string, 19..64 chars)
+//      - items: list (required, <= 250 maps of PriceListItem rows)
+//        Each PriceListItem map may contain only:
+//          id (optional int >= 0 or null),
+//          strings (<= 500 chars): source_file, effective_date, model, variant,
+//            fuel_type, transmission, updated_at
+//          non-negative numbers (<= 1000000000): ex_showroom, insurance, rto,
+//            m_tax, basic_kit, sot, ew, fastag, tcs_amount, tcs_percentage,
+//            on_road_price
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Strict write gate: only Firebase Auth Email/Password users with a verified email.
+    function isVerifiedPasswordUser() {
+      return isAuthenticated() &&
+             request.auth.token.firebase.sign_in_provider == 'password' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    function isValidNonNegInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // Validates ISO-8601 timestamp strings produced by DateTime.toIso8601String()
+    // (local without Z, UTC with Z, optional fractional seconds up to 9 digits, or +/-HH:MM offset).
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() >= 19 &&
+             dateStr.size() <= 64 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidOptionalMapString(mapData, key, maxLen) {
+      return !(key in mapData) || isValidString(mapData[key], 0, maxLen);
+    }
+
+    function isValidOptionalMapNonNegNumber(mapData, key, maxVal) {
+      return !(key in mapData) ||
+             (mapData[key] is number && mapData[key] >= 0 && mapData[key] <= maxVal);
+    }
+
+    // ========================================================================
+    // Domain Validators (enforced on BOTH create and update)
+    // ========================================================================
+
+    function isValidStockMeta(data) {
+      let allowed = ['lastUpdatedIso', 'sourceLabel', 'totalUnits', 'chunkCount'];
+      return hasRequiredFields(data, allowed) &&
+             hasOnlyAllowedFields(data, allowed) &&
+             isValidDateString(data.lastUpdatedIso) &&
+             isValidString(data.sourceLabel, 0, 300) &&
+             isValidNonNegInt(data.totalUnits, 1000000) &&
+             isValidNonNegInt(data.chunkCount, 10000);
+    }
+
+    function isValidPriceListMeta(data) {
+      let allowed = ['lastUpdatedIso', 'totalVariants', 'sheetCount'];
+      return hasRequiredFields(data, allowed) &&
+             hasOnlyAllowedFields(data, allowed) &&
+             isValidDateString(data.lastUpdatedIso) &&
+             isValidNonNegInt(data.totalVariants, 1000000) &&
+             isValidNonNegInt(data.sheetCount, 10000);
+    }
+
+    function isValidMetadata(docId, data) {
+      return (docId == 'stock_meta' && isValidStockMeta(data)) ||
+             (docId == 'price_list_meta' && isValidPriceListMeta(data));
+    }
+
+    function isValidStockItemMap(item) {
+      let allowed = [
+        'id', 'serial_number', 'model', 'variant', 'color',
+        'cust_name', 'sc_name', 'tl_name', 'customer_location',
+        'stock_match_date', 'stock_match_ageing', 'status',
+        'stock_ageing', 'stock_location', 'new_trim', 'sheet_name'
+      ];
+      return item is map &&
+             item.keys().hasOnly(allowed) &&
+             (!('id' in item) || item.id == null || (item.id is int && item.id >= 0)) &&
+             isValidOptionalMapString(item, 'serial_number', 1500) &&
+             isValidOptionalMapString(item, 'model', 1500) &&
+             isValidOptionalMapString(item, 'variant', 1500) &&
+             isValidOptionalMapString(item, 'color', 1500) &&
+             isValidOptionalMapString(item, 'cust_name', 1500) &&
+             isValidOptionalMapString(item, 'sc_name', 1500) &&
+             isValidOptionalMapString(item, 'tl_name', 1500) &&
+             isValidOptionalMapString(item, 'customer_location', 1500) &&
+             isValidOptionalMapString(item, 'stock_match_date', 1500) &&
+             isValidOptionalMapString(item, 'stock_match_ageing', 1500) &&
+             isValidOptionalMapString(item, 'status', 1500) &&
+             isValidOptionalMapString(item, 'stock_ageing', 1500) &&
+             isValidOptionalMapString(item, 'stock_location', 1500) &&
+             isValidOptionalMapString(item, 'new_trim', 1500) &&
+             isValidOptionalMapString(item, 'sheet_name', 1500);
+    }
+
+    function isValidStockChunk(data) {
+      let allowed = ['chunkIndex', 'items'];
+      return hasRequiredFields(data, allowed) &&
+             hasOnlyAllowedFields(data, allowed) &&
+             isValidNonNegInt(data.chunkIndex, 10000) &&
+             isValidList(data.items, 150) &&
+             (data.items.size() == 0 ||
+              (isValidStockItemMap(data.items[0]) &&
+               isValidStockItemMap(data.items[data.items.size() - 1])));
+    }
+
+    function isValidPriceListItemMap(item) {
+      let allowed = [
+        'id', 'source_file', 'effective_date', 'model', 'variant',
+        'fuel_type', 'transmission', 'ex_showroom', 'insurance', 'rto',
+        'm_tax', 'basic_kit', 'sot', 'ew', 'fastag', 'tcs_amount',
+        'tcs_percentage', 'on_road_price', 'updated_at'
+      ];
+      return item is map &&
+             item.keys().hasOnly(allowed) &&
+             (!('id' in item) || item.id == null || (item.id is int && item.id >= 0)) &&
+             isValidOptionalMapString(item, 'source_file', 500) &&
+             isValidOptionalMapString(item, 'effective_date', 500) &&
+             isValidOptionalMapString(item, 'model', 500) &&
+             isValidOptionalMapString(item, 'variant', 500) &&
+             isValidOptionalMapString(item, 'fuel_type', 500) &&
+             isValidOptionalMapString(item, 'transmission', 500) &&
+             isValidOptionalMapString(item, 'updated_at', 500) &&
+             isValidOptionalMapNonNegNumber(item, 'ex_showroom', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'insurance', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'rto', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'm_tax', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'basic_kit', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'sot', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'ew', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'fastag', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'tcs_amount', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'tcs_percentage', 1000000000) &&
+             isValidOptionalMapNonNegNumber(item, 'on_road_price', 1000000000);
+    }
+
+    function isValidPriceListSheet(sheetId, data) {
+      let allowed = [
+        'docId', 'sourceFile', 'primaryModel', 'models',
+        'effectiveDate', 'updatedAtIso', 'items'
+      ];
+      return hasRequiredFields(data, allowed) &&
+             hasOnlyAllowedFields(data, allowed) &&
+             isValidString(data.docId, 1, 300) &&
+             data.docId == sheetId &&
+             isValidString(data.sourceFile, 0, 300) &&
+             isValidString(data.primaryModel, 0, 200) &&
+             isValidList(data.models, 200) &&
+             (data.models.size() == 0 ||
+              (isValidString(data.models[0], 1, 200) &&
+               isValidString(data.models[data.models.size() - 1], 1, 200))) &&
+             isValidString(data.effectiveDate, 0, 128) &&
+             isValidDateString(data.updatedAtIso) &&
+             isValidList(data.items, 250) &&
+             (data.items.size() == 0 ||
+              (isValidPriceListItemMap(data.items[0]) &&
+               isValidPriceListItemMap(data.items[data.items.size() - 1])));
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // Public read access for dealership sales staff; strictly gated writes.
+    match /app_metadata/{docId} {
+      allow read: if true;
+      allow create, update: if isVerifiedPasswordUser() &&
+                               isValidMetadata(docId, request.resource.data);
+      allow delete: if isVerifiedPasswordUser() &&
+                       docId in ['stock_meta', 'price_list_meta'];
+    }
+
+    match /stock_chunks/{chunkId} {
+      allow read: if true;
+      allow create, update: if isVerifiedPasswordUser() &&
+                               isValidStockChunk(request.resource.data);
+      allow delete: if isVerifiedPasswordUser();
+    }
+
+    match /price_list_sheets/{sheetId} {
+      allow read: if true;
+      allow create, update: if isVerifiedPasswordUser() &&
+                               isValidPriceListSheet(sheetId, request.resource.data);
+      allow delete: if isVerifiedPasswordUser();
+    }
+
+    // Default deny catch-all for any other collections or subcollections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -51,3 +51,11 @@ class ClearStockFiltersEvent extends StockEvent {
 class ClearStockEvent extends StockEvent {
   const ClearStockEvent();
 }
+
+class SyncStockWithFirebaseEvent extends StockEvent {
+  const SyncStockWithFirebaseEvent();
+}
+
+class PushStockToFirebaseEvent extends StockEvent {
+  const PushStockToFirebaseEvent();
+}
